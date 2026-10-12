@@ -9759,21 +9759,33 @@ app.post('/api/communications/send', (req, res) => {
 // DELETE Communication from history
 app.delete('/api/communications/:id', (req, res) => {
   const { id } = req.params;
+  // [security] D-14-01 / D-14-04 / T-14-20 (Phase 14): the file lane follows the
+  // RESOLVED STORE, exactly as on send; a real-mode request that did not resolve
+  // to a deal is refused before any read.
+  //
+  // The old handler joined the STORED htmlEmailPath onto public/ and unlinked
+  // that: a record carrying `/sent_emails/../../x` (or, on Windows, a spelling
+  // such as `comm_a.html.`, `comm_a.html::$DATA` or `COMM_A~1.HTM` that Win32
+  // resolves to a different file) chose which file the delete removed. Now a
+  // stored path is only ever reduced to a NAME, that name must be exactly a
+  // server-minted communication name (dealFiles.isFileName - the one regex),
+  // and it is only ever resolved inside the lane directory it belongs to. Every
+  // other spelling loses its record and unlinks nothing.
+  //
+  // Order: the RECORD goes first (writeDb), the file second. A refused record
+  // write (busy 503) therefore leaves record and file both in place - never a
+  // record pointing at a file already removed - and a file that cannot be removed
+  // afterwards is an unlisted leftover (no record names it, the route 404s it),
+  // never a visible record with a missing file.
+  const lane = dealFiles.fileLane(req.dealContext);
+  if (lane.lane === 'refused') return res.status(409).json(dealFiles.DEAL_REQUIRED_BODY);
+
   const db = readDb();
   const isCustom = db.settings && db.settings.demoMode === false;
   const commsList = isCustom ? (db.customCommunications || []) : (db.communications || []);
-  
+
   const comm = commsList.find(c => c.id === id);
-  if (comm && comm.htmlEmailPath) {
-    const filePath = path.join(__dirname, 'public', comm.htmlEmailPath);
-    if (fs.existsSync(filePath)) {
-      try {
-        fs.unlinkSync(filePath);
-      } catch (err) {
-        console.warn("Could not delete physical HTML email:", err);
-      }
-    }
-  }
+  const storedPath = comm && typeof comm.htmlEmailPath === 'string' ? comm.htmlEmailPath : '';
 
   if (isCustom) {
     db.customCommunications = (db.customCommunications || []).filter(c => c.id !== id);
@@ -9781,6 +9793,32 @@ app.delete('/api/communications/:id', (req, res) => {
     db.communications = (db.communications || []).filter(c => c.id !== id);
   }
   writeDb(db);
+
+  if (lane.lane === 'deal') {
+    const prefix = '/api/files/communications/';
+    if (storedPath.startsWith(prefix)) {
+      const name = storedPath.slice(prefix.length);
+      // unlinkDealFile re-checks the regex, the directory and lstat; the explicit
+      // isFileName here keeps the intent readable at the call site.
+      if (dealFiles.isFileName('communications', name)) {
+        dealFiles.unlinkDealFile(lane.dealId, 'communications', name);
+      }
+    }
+  } else {
+    const prefix = '/sent_emails/';
+    const name = storedPath.startsWith(prefix) ? storedPath.slice(prefix.length) : '';
+    if (dealFiles.isFileName('communications', name)) {
+      const laneDir = dealFiles.demoLaneDir('communications');
+      const target = path.join(laneDir, name);
+      try {
+        if (path.dirname(target) === laneDir && fs.lstatSync(target).isFile()) fs.unlinkSync(target);
+      } catch (err) {
+        // ENOENT (already gone) is the normal case; anything else must not fail a
+        // delete whose record is already removed.
+        if (err && err.code !== 'ENOENT') console.warn('[security] a demo e-mail file could not be removed (' + String(err.code || 'UNKNOWN') + ')');
+      }
+    }
+  }
   res.json({ success: true, message: 'Communication record deleted successfully.' });
 });
 

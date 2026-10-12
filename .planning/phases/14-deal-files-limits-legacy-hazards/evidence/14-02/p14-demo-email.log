@@ -1,0 +1,20 @@
+phase14-files: playwright@1.63.0; csp-mode=product default; evidence dir .planning/phases/14-deal-files-limits-legacy-hazards/evidence/14-02
+
+=== lane dev: demoEmail ===
+[lane:dev] PASS - server booted (CSP_MODE=product default), /api/auth/mode answers :: {"mode":"dev","demoOpen":false,"accountsWritable":true}
+[demoEmail@dev] PASS - anonymous GET of the showcase e-mail answers 200 :: 200
+[demoEmail@dev] PASS - showcase e-mail bytes equal the committed git blob (4965 bytes) :: {"served":4965,"committed":4965}
+[demoEmail@dev] PASS - anonymous top-level navigation to the showcase e-mail answers 200 :: 200
+
+=== lane demo-open: demoEmail ===
+[lane:demo-open] PASS - server booted (CSP_MODE=product default), /api/auth/mode answers :: {"mode":"demo","demoOpen":true,"accountsWritable":true}
+[demoEmail@demo-open] PASS - anonymous GET of the showcase e-mail answers 200 :: 200
+[demoEmail@demo-open] PASS - showcase e-mail bytes equal the committed git blob (4965 bytes) :: {"served":4965,"committed":4965}
+[demoEmail@demo-open] PASS - anonymous top-level navigation to the showcase e-mail answers 200 :: 200
+[demoEmail@demo-open] PASS - the showcase communications list renders legacy /sent_emails links :: {"links":1,"legacy":1}
+[demoEmail@demo-open] PASS - clicking the link (the showcase e-mail) opens it with 200 :: 200
+[data-integrity] PASS - committed data/demo.db and data/control.db (+ -wal) sha256 unchanged :: 4 value(s) identical
+[data-integrity] PASS - `git status --porcelain -- data public` unchanged :: clean
+
+12 PASS, 0 FAIL.
+EXIT=0
