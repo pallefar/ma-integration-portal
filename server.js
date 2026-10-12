@@ -9377,7 +9377,15 @@ function serveDealFile(kind) {
       try { fs.closeSync(opened.fd); } catch (closeErr) { /* ignore */ }
       return res.end();
     }
-    const stream = fs.createReadStream(null, { fd: opened.fd, autoClose: true, start: 0, end: opened.size - 1 });
+    let stream;
+    try {
+      stream = fs.createReadStream(null, { fd: opened.fd, autoClose: true, start: 0, end: opened.size - 1 });
+    } catch (e) {
+      // Not reachable with a validated descriptor, but a leaked fd per read is
+      // the failure mode worth closing off explicitly.
+      try { fs.closeSync(opened.fd); } catch (closeErr) { /* ignore */ }
+      throw e;
+    }
     stream.on('error', () => {
       // Headers are out: the only honest signal left is a torn response.
       res.destroy();
@@ -9481,15 +9489,15 @@ app.post('/api/communications/send', (req, res) => {
     db.communications = db.communications || [];
     db.communications.push(newComm);
   }
-  try {
+  // [security] T-14-11: the file was stored first; a record write that fails
+  // (busy 503, disk) must not leave a stored e-mail no record names - it would
+  // count against the deal's byte quota and never be reachable or removable.
+  // removeOnFailure() rethrows the ORIGINAL error untouched, so a busy write
+  // still reaches the central error middleware (the fixed 503 + Retry-After).
+  if (stored) {
+    dealFiles.removeOnFailure(lane.dealId, 'communications', htmlFileName, () => writeDb(db));
+  } else {
     writeDb(db);
-  } catch (e) {
-    // [security] T-14-11: the file was stored first; a record write that fails
-    // (busy 503, disk) must not leave a stored e-mail no record names - it would
-    // count against the deal's byte quota and never be reachable or removable.
-    // The central error middleware still answers the original error.
-    if (stored) dealFiles.unlinkDealFile(lane.dealId, 'communications', htmlFileName);
-    throw e;
   }
 
   res.status(201).json({ success: true, communication: newComm });

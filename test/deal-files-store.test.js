@@ -177,6 +177,22 @@ test('unlinkDealFile: a failed unlink logs one counts-only line that names no fi
   assert.strictEqual(dealFiles.unlinkDealFile(D2, 'communications', 'comm_u0100.html'), true);
 });
 
+test('removeOnFailure: a successful record write keeps the file; a throwing one removes it and rethrows the SAME error', () => {
+  const keep = dealFiles.writeDealFile(D2, 'communications', 'comm_f0001.html', Buffer.from('keep'));
+  assert.strictEqual(dealFiles.removeOnFailure(D2, 'communications', 'comm_f0001.html', () => 'recorded'), 'recorded');
+  assert.ok(fs.existsSync(keep.path));
+
+  const drop = dealFiles.writeDealFile(D2, 'communications', 'comm_f0002.html', Buffer.from('drop'));
+  const boom = Object.assign(new Error('busy'), { code: 'SQLITE_BUSY' });
+  let caught;
+  try {
+    dealFiles.removeOnFailure(D2, 'communications', 'comm_f0002.html', () => { throw boom; });
+  } catch (e) { caught = e; }
+  assert.strictEqual(caught, boom, 'the original error object is rethrown untouched');
+  assert.strictEqual(fs.existsSync(drop.path), false, 'the stored file was removed');
+  assert.ok(fs.existsSync(keep.path), 'another file of the deal is untouched');
+});
+
 test('kindBytes: sums regular files with minted names; dot/temp files, strays and an absent dir count 0', () => {
   assert.strictEqual(dealFiles.kindBytes(D3, 'media'), 0, 'absent directory');
   dealFiles.writeDealFile(D3, 'media', 'media_k0001.png', Buffer.alloc(100));

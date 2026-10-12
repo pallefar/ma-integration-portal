@@ -177,24 +177,37 @@ function startFilesServer({ dir, mode, env: extraEnv, timeoutMs } = {}) {
   });
 }
 
+/** Every regular file under `base`, sorted, skipping top-level directories named in `exclude`. */
+function walkFiles(base, exclude) {
+  const skip = new Set(exclude || []);
+  const files = [];
+  (function walk(dir, top) {
+    const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const e of entries) {
+      if (top && skip.has(e.name)) continue;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p, false);
+      else if (e.isFile()) files.push(p);
+    }
+  }(base, true));
+  return files;
+}
+
 /**
  * sha256 over every file under `root` (default <repo>/public): each sorted
  * relative path (forward slashes) + the sha256 of its bytes. Equal before and
  * after a run proves nothing was written, removed or changed in the static tree.
+ *
+ * `opts.exclude`: top-level directory names left out of the hash. A suite that
+ * runs in the parallel full `node --test` passes the two LEGACY writable lanes
+ * (`sent_emails`, `uploads`): other suites legitimately write those at the same
+ * moment, so a whole-tree hash there would measure THEIR writes, not this run's.
+ * Those two lanes are covered by publicTreeContains() instead.
  */
-function publicTreeHash(root) {
+function publicTreeHash(root, opts) {
   const base = root || path.join(REPO, 'public');
-  const files = [];
-  (function walk(dir) {
-    const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const e of entries) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.isFile()) files.push(p);
-    }
-  }(base));
   const h = crypto.createHash('sha256');
-  for (const f of files) {
+  for (const f of walkFiles(base, opts && opts.exclude)) {
     const rel = path.relative(base, f).split(path.sep).join('/');
     h.update(rel);
     h.update('\0');
@@ -204,4 +217,21 @@ function publicTreeHash(root) {
   return h.digest('hex');
 }
 
-module.exports = { startFilesServer, publicTreeHash, rawRequest, DEAL_A, DEAL_B };
+/**
+ * Relative paths of every file under `root` (default <repo>/public) whose bytes
+ * contain `needle` - a per-run marker string. Concurrent writers cannot make this
+ * a false positive: only a file carrying THIS run's marker can match.
+ */
+function publicTreeContains(needle, root) {
+  const base = root || path.join(REPO, 'public');
+  const want = Buffer.from(String(needle), 'utf8');
+  const hits = [];
+  for (const f of walkFiles(base)) {
+    let buf;
+    try { buf = fs.readFileSync(f); } catch (e) { continue; } // removed by a concurrent suite
+    if (buf.includes(want)) hits.push(path.relative(base, f).split(path.sep).join('/'));
+  }
+  return hits;
+}
+
+module.exports = { startFilesServer, publicTreeHash, publicTreeContains, rawRequest, DEAL_A, DEAL_B };

@@ -262,6 +262,22 @@ function unlinkDealFile(dealId, kind, name) {
 }
 
 /**
+ * Run `write` (the record write that follows a file publish); if it throws,
+ * remove the file that was just stored and rethrow the ORIGINAL error untouched
+ * (a busy write still reaches the central 503). A stored file no record names
+ * would count against the deal's byte quota and never be reachable or removable
+ * (T-14-11). Every "file first, then the record" call site uses this.
+ */
+function removeOnFailure(dealId, kind, name, write) {
+  try {
+    return write();
+  } catch (e) {
+    unlinkDealFile(dealId, kind, name);
+    throw e;
+  }
+}
+
+/**
  * Total bytes of the regular files in a deal's kind directory whose names are
  * server-minted names. Dot/temp files (an in-progress or crashed publish) and
  * strays are NOT counted, so a failed write can never consume quota. An absent
@@ -430,6 +446,7 @@ module.exports = {
   writeDealFile,
   openDealFile,
   unlinkDealFile,
+  removeOnFailure,
   kindBytes,
   removeDealFiles,
   demoLaneDir,

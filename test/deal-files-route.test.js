@@ -38,7 +38,7 @@ process.env.MA_DEALS_DIR = path.join(IP_DIR, 'deals');
 process.env.MA_SLIDES_UPLOAD_DIR = path.join(IP_DIR, 'slides');
 for (const key of ['MA_MODE', 'MA_DATA_DIR', 'DEMO_OPEN', 'ADMIN_TOKEN']) delete process.env[key];
 
-const { startFilesServer, publicTreeHash, rawRequest } = require('./helpers/deal-files-server');
+const { startFilesServer, publicTreeHash, publicTreeContains, rawRequest } = require('./helpers/deal-files-server');
 const { listenLocal } = require('./helpers/listen-local');
 const { createDealFixture } = require('./helpers/deal-fixture');
 const { sessionAs } = require('./helpers/seed-identity');
@@ -64,6 +64,13 @@ const NOT_FOUND = { error: 'Not found' };
 const isFixedNotFound = (r) => r.text === 'Not found' || (r.text === JSON.stringify(NOT_FOUND));
 const DEAL_REQUIRED = { error: 'Choose a deal first: files are kept with a deal.', dealRequired: true };
 
+// A per-run marker: concurrent suites write public/sent_emails and public/uploads
+// while the parallel full run executes, so "nothing of THIS run reached public/" is
+// asserted by content (publicTreeContains), and the whole-tree hash excludes only
+// those two legacy writable lanes.
+const MARKER = `DEALFILES-MARKER-${crypto.randomBytes(8).toString('hex')}`;
+const LEGACY_LANES = { exclude: ['sent_emails', 'uploads'] };
+
 const SEND_BODY = {
   sender: 'files-il',
   senderRole: 'hrbp',
@@ -72,7 +79,7 @@ const SEND_BODY = {
   recipientName: 'Deal Team',
   subject: 'Day 1 announcement draft',
   template: 'custom',
-  body: 'Synthetic body for the deal-files tracer.',
+  body: `Synthetic body for the deal-files tracer. ${MARKER}`,
 };
 
 let server; // the REAL-mode child
@@ -81,7 +88,7 @@ let sent; // the 201 `communication` record
 let storedPath;
 
 test.before(async () => {
-  publicBefore = publicTreeHash();
+  publicBefore = publicTreeHash(undefined, LEGACY_LANES);
   server = await startFilesServer({ dir: DIR, mode: 'real' });
 });
 
@@ -144,8 +151,10 @@ test('real lane: an IL bound to deal A sends a comm; the file exists only in the
     assert.strictEqual(fs.statSync(path.dirname(storedPath)).mode & 0o777, 0o700, 'kind dir is 0700');
     assert.strictEqual(fs.statSync(path.dirname(path.dirname(storedPath))).mode & 0o777, 0o700, '<deal>.files is 0700');
   }
-  // Nothing was written under the static tree for this deal.
+  assert.ok(bytes.toString('utf8').includes(MARKER));
+  // Nothing of this run was written under the static tree.
   assert.strictEqual(fs.existsSync(path.join(__dirname, '..', 'public', 'sent_emails', fileName)), false);
+  assert.deepStrictEqual(publicTreeContains(MARKER), []);
 });
 
 test('GET and HEAD of the stored URL by the IL: exact D-14-02 headers, stored bytes, Range ignored', async () => {
@@ -189,7 +198,8 @@ test('the first read wrote exactly one control-plane deal-file-read row (actor, 
 });
 
 test('the public/ tree is byte-identical after the real-lane run (nothing written to the static root)', () => {
-  assert.strictEqual(publicTreeHash(), publicBefore);
+  assert.strictEqual(publicTreeHash(undefined, LEGACY_LANES), publicBefore);
+  assert.deepStrictEqual(publicTreeContains(MARKER), [], 'no file under public/ carries this run\'s content');
 });
 
 // ===========================================================================
@@ -226,13 +236,14 @@ test('real lane callers: no cookie 401; employee of A 403 role-read; IL2 bound t
 
 test('real lane: an unbound comm send is refused 409 with exactly the dealRequired body and writes nothing', async () => {
   const filesBefore = filesTree(server.dealsDir);
-  const pubBefore = publicTreeHash();
+  const pubBefore = publicTreeHash(undefined, LEGACY_LANES);
   const res = await server.request('/api/communications/send', { method: 'POST', token: 'admin', body: SEND_BODY });
   assert.strictEqual(res.status, 409);
   assert.deepStrictEqual(res.body, DEAL_REQUIRED);
   assert.ok(!('conflict' in res.body), 'no `conflict` key: the client conflict dialog must not fire');
   assert.deepStrictEqual(filesTree(server.dealsDir), filesBefore, 'no deal store was written');
-  assert.strictEqual(publicTreeHash(), pubBefore, 'public/ was not written');
+  assert.strictEqual(publicTreeHash(undefined, LEGACY_LANES), pubBefore, 'public/ was not written');
+  assert.deepStrictEqual(publicTreeContains(MARKER), [], 'the refused send left no e-mail under public/');
 });
 
 // ===========================================================================
