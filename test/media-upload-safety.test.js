@@ -446,10 +446,12 @@ function p14Server(label, mode, makeEnv) {
   }
   return p14Memo.get(label);
 }
-// The dev child most rows share: its own demo lane dir and a 1 MB media quota (the
-// 10 MiB size verdict precedes the quota verdict, so the refusal rows are unaffected).
+// The dev child most rows share: its own demo lane dir (MA_DEMO_MEDIA_DIR), so no row
+// here writes the checkout's public/uploads. `quotaServer()` adds a 1 MB lane quota.
 const devLaneDir = (dir) => path.join(dir, 'lane', 'media');
-const devServer = () => p14Server('dev', 'dev', (dir) => ({ MA_DEMO_MEDIA_DIR: devLaneDir(dir), MA_MEDIA_QUOTA_MB: '1' }));
+const devServer = () => p14Server('dev', 'dev', (dir) => ({ MA_DEMO_MEDIA_DIR: devLaneDir(dir) }));
+const quotaServer = () => p14Server('quota', 'dev', (dir) => ({ MA_DEMO_MEDIA_DIR: devLaneDir(dir), MA_MEDIA_QUOTA_MB: '1' }));
+const realServer = () => p14Server('real', 'real');
 
 /** `name:size` listing of a directory, sorted (null = no such directory). */
 function dirListing(dir) {
@@ -526,4 +528,160 @@ test('media-upload-safety (P14 tracer): an admin bound to deal A stores a PNG in
   for (const [label, text] of [['response', r.text], ['list', list.text], ['file headers', served.rawHeaders.join('\n')], ['audit', audit.text], ['url', m.url]]) {
     assert.ok(!/logo/i.test(text), `the original file name must not appear in the ${label}`);
   }
+});
+
+// ------------------------------------- Task 2: refusals in every lane, quota, 409 ---
+// One fixture list, run against each lane (demo store, dev deal-bound, real deal-bound).
+const LANE_REFUSALS = [
+  ['a.svg', dataUrl('image/svg+xml', SVG), 415, TYPE_REFUSED],
+  ['a.html', dataUrl('text/html', HTML), 415, TYPE_REFUSED],
+  ['a.txt', dataUrl('text/plain', Buffer.from('hi')), 415, TYPE_REFUSED],
+  ['a.exe', dataUrl('application/octet-stream', Buffer.from('MZ')), 415, TYPE_REFUSED],
+  ['noext', dataUrl('image/png', PNG), 415, TYPE_REFUSED],
+  ['declared.png', dataUrl('image/jpeg', PNG), 415, TYPE_REFUSED], // declared type disagrees with the extension
+  ['polyglot.png', dataUrl('image/png', HTML), 415, TYPE_REFUSED], // bad magic bytes
+  ['big.png', dataUrl('image/png', sizedPng(10 * MIB + 1)), 413, TOO_LARGE],
+];
+
+async function assertLaneRefusals(label, s, token, laneDir) {
+  const first = await mediaPost(s, token, { fileName: 'seed.png', fileData: dataUrl('image/png', PNG) });
+  assert.strictEqual(first.status, 200, `${label}: the lane accepts a valid PNG (positive control): ${first.text}`);
+  const listingBefore = dirListing(laneDir);
+  assert.ok(listingBefore && listingBefore.length >= 1, `${label}: the positive control landed in ${laneDir}`);
+  const mediaBefore = (await s.request('/api/media', { token })).text;
+  for (const [fileName, fileData, status, body] of LANE_REFUSALS) {
+    const r = await mediaPost(s, token, { fileName, fileData });
+    assert.strictEqual(r.status, status, `${label}: ${fileName} -> ${r.status} ${r.text.slice(0, 120)}`);
+    assert.deepStrictEqual(r.body, body, `${label}: ${fileName}`);
+  }
+  assert.deepStrictEqual(dirListing(laneDir), listingBefore, `${label}: no refusal wrote or changed a file in the lane directory`);
+  assert.strictEqual((await s.request('/api/media', { token })).text, mediaBefore, `${label}: no refusal changed the media collection`);
+}
+
+test('media-upload-safety (P14 lanes): the shipped 415/413 bodies are answered in the demo lane, the dev deal lane and the real deal lane, and nothing is written', async () => {
+  const dev = await devServer();
+  await assertLaneRefusals('demo lane', dev, 'admin', devLaneDir(dev.root));
+  await assertLaneRefusals('dev deal lane', dev, 'adminA', dealMediaDir(dev, 'A'));
+  const real = await realServer();
+  await assertLaneRefusals('real deal lane', real, 'adminA', dealMediaDir(real, 'A'));
+});
+
+test('media-upload-safety (P14 quota): the quota is per lane — a full deal A refuses media-quota-exceeded while deal B and the demo lane accept the same PNG', async () => {
+  const s = await quotaServer();
+  const fill = await mediaPost(s, 'adminA', { fileName: 'fill.png', fileData: dataUrl('image/png', sizedPng(Math.floor(0.9 * MIB))) });
+  assert.strictEqual(fill.status, 200, fill.text);
+  const dirA = dealMediaDir(s, 'A');
+  const listingA = dirListing(dirA);
+  const mediaA = (await s.request('/api/media', { token: 'adminA' })).text;
+
+  const over = dataUrl('image/png', sizedPng(Math.floor(0.2 * MIB)));
+  const refused = await mediaPost(s, 'adminA', { fileName: 'over.png', fileData: over });
+  assert.strictEqual(refused.status, 413);
+  assert.deepStrictEqual(refused.body, QUOTA_REFUSED);
+  assert.deepStrictEqual(dirListing(dirA), listingA, 'the refused upload wrote nothing');
+  assert.strictEqual((await s.request('/api/media', { token: 'adminA' })).text, mediaA, 'and no record');
+
+  // The demo lane (an unbound admin session) has its own directory and its own quota use.
+  const demo = await mediaPost(s, 'admin', { fileName: 'over.png', fileData: over });
+  assert.strictEqual(demo.status, 200, demo.text);
+  assert.match(demo.body.media.url, /^\/uploads\/\d+_over\.png$/);
+  assert.ok(fs.existsSync(path.join(devLaneDir(s.root), path.basename(demo.body.media.url))));
+
+  // Deal B: bind the admin session to it for this one upload, then back to the demo store.
+  const sel = await s.request('/api/deals/select', { method: 'POST', token: 'admin', body: { dealId: s.dealIds.B } });
+  assert.strictEqual(sel.status, 200, sel.text);
+  try {
+    const b = await mediaPost(s, 'admin', { fileName: 'over.png', fileData: over });
+    assert.strictEqual(b.status, 200, b.text);
+    assert.match(b.body.media.url, /^\/api\/files\/media\/media_[a-z0-9]+\.png$/);
+    assert.deepStrictEqual(fs.readdirSync(dealMediaDir(s, 'B')), [path.basename(b.body.media.url)]);
+  } finally {
+    await s.request('/api/deals/select', { method: 'POST', token: 'admin', body: { dealId: null } });
+  }
+  assert.deepStrictEqual(dirListing(dirA), listingA, 'deal A is unchanged by the other lanes');
+});
+
+test('media-upload-safety (P14 real 409): real mode, no deal — POST and DELETE /api/media answer exactly the dealRequired body before the payload is judged; nothing is written', async () => {
+  const s = await realServer();
+  const marker = `MEDIA-409-${RUN}`;
+  const png = Buffer.concat([PNG, Buffer.from(marker)]); // still a PNG: only the signature is judged
+  const post409 = await mediaPost(s, 'admin', { fileName: 'seed.png', fileData: dataUrl('image/png', png) });
+  assert.strictEqual(post409.status, 409);
+  assert.deepStrictEqual(post409.body, DEAL_REQUIRED);
+  assert.ok(!('conflict' in post409.body), 'no `conflict` key');
+  // Refused BEFORE the checker: even a payload the checker would refuse is a 409, not a 415.
+  const worse = await mediaPost(s, 'admin', { fileName: 'a.svg', fileData: dataUrl('image/svg+xml', SVG) });
+  assert.strictEqual(worse.status, 409);
+  assert.deepStrictEqual(worse.body, DEAL_REQUIRED);
+  const del = await s.request('/api/media/media_unknown', { method: 'DELETE', token: 'admin' });
+  assert.strictEqual(del.status, 409);
+  assert.deepStrictEqual(del.body, DEAL_REQUIRED);
+  assert.ok(!('conflict' in del.body));
+
+  const { publicTreeContains } = require('./helpers/deal-files-server');
+  assert.deepStrictEqual(publicTreeContains(marker, s.dataDir), [], 'nothing of this request reached the real data dir');
+  assert.deepStrictEqual(publicTreeContains(marker), [], 'nor the public/ tree');
+  assert.strictEqual(fs.existsSync(path.join(s.dealsDir, `${s.dealIds.B}.files`)), false);
+});
+
+test('media-upload-safety (P14 override mount): with MA_DEMO_MEDIA_DIR set the demo-lane upload is served at its legacy /uploads URL; /uploads/slides stays the slides mount', async () => {
+  const s = await devServer();
+  const up = await mediaPost(s, 'admin', { fileName: 'mount.png', fileData: dataUrl('image/png', PNG) });
+  assert.strictEqual(up.status, 200, up.text);
+  assert.match(up.body.media.url, /^\/uploads\/\d+_mount\.png$/);
+  assert.ok(fs.existsSync(path.join(devLaneDir(s.root), path.basename(up.body.media.url))), 'the file is in the override directory');
+  assert.strictEqual(fs.existsSync(path.join(REPO, 'public', 'uploads', path.basename(up.body.media.url))), false, 'and not in the checkout');
+
+  const served = await s.request(up.body.media.url);
+  assert.strictEqual(served.status, 200);
+  assert.strictEqual(served.headers['content-type'], 'image/png');
+  assert.strictEqual(served.headers['x-content-type-options'], 'nosniff');
+  assert.ok(Buffer.compare(served.buffer, PNG) === 0);
+
+  // The override mount never reaches a dotfile, a directory or the slides subtree.
+  fs.mkdirSync(path.join(devLaneDir(s.root), 'slides'), { recursive: true });
+  fs.writeFileSync(path.join(devLaneDir(s.root), 'slides', 'x.png'), PNG);
+  fs.writeFileSync(path.join(devLaneDir(s.root), '.hidden.png'), PNG);
+  for (const p of ['/uploads/slides/x.png', '/uploads/slides/anything', '/uploads/.hidden.png', '/uploads/']) {
+    const r = await s.request(p);
+    assert.strictEqual(r.status, 404, `${p} -> ${r.status}`);
+    assert.ok(Buffer.compare(r.buffer, PNG) !== 0, `${p} does not carry the planted bytes`);
+  }
+});
+
+test('media-upload-safety (P14 quota env): MA_MEDIA_QUOTA_MB is a positive integer, else 100 MiB with exactly one [media] warning that names no path', () => {
+  const { spawnSync } = require('child_process');
+  const probe = "const s = require('./lib/slideUpload.js'); process.stdout.write(String(s.mediaQuotaBytes()) + ',' + String(s.mediaQuotaBytes()));";
+  const run = (value) => {
+    const env = { ...process.env };
+    for (const k of Object.keys(env)) if (k.startsWith('MA_')) delete env[k];
+    if (value !== undefined) env.MA_MEDIA_QUOTA_MB = value;
+    return spawnSync(process.execPath, ['-e', probe], { cwd: REPO, env, encoding: 'utf8' });
+  };
+  const warnings = (r) => r.stderr.split('\n').filter((l) => l.includes('[media]'));
+  const unset = run(undefined);
+  assert.strictEqual(unset.status, 0, unset.stderr);
+  assert.strictEqual(unset.stdout, `${100 * MIB},${100 * MIB}`);
+  assert.deepStrictEqual(warnings(unset), []);
+  const two = run('2');
+  assert.strictEqual(two.stdout, `${2 * MIB},${2 * MIB}`);
+  assert.deepStrictEqual(warnings(two), []);
+  for (const bad of ['abc', '0', '-5', '1.5']) {
+    const r = run(bad);
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.strictEqual(r.stdout, `${100 * MIB},${100 * MIB}`, `${bad}: falls back to 100 MiB`);
+    assert.strictEqual(warnings(r).length, 1, `${bad}: exactly one warning, got ${JSON.stringify(warnings(r))}`);
+    assert.ok(!warnings(r)[0].includes(REPO), 'the warning names no path');
+  }
+});
+
+test('media-upload-safety (P14 structural): the POST handler calls checkMediaUpload once, with the lane directory, after the lane check', () => {
+  const src = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
+  const start = src.indexOf("app.post('/api/media'");
+  const end = src.indexOf("app.delete('/api/media/:id'");
+  const handler = src.slice(start, end);
+  assert.strictEqual(handler.split('checkMediaUpload(').length - 1, 1, 'exactly one checker call');
+  assert.ok(/checkMediaUpload\([^;]*\{\s*dir:/.test(handler), 'the call passes the lane directory as its second argument');
+  assert.ok(handler.indexOf('fileLane(') > -1 && handler.indexOf('fileLane(') < handler.indexOf('checkMediaUpload('), 'the lane is resolved first');
+  assert.ok(handler.indexOf('DEAL_REQUIRED_BODY') < handler.indexOf('checkMediaUpload('), 'and refused before the payload is judged');
 });
