@@ -1,0 +1,247 @@
+phase14-files: playwright@1.63.0; csp-mode=product default; evidence dir <SCRATCH>/p14-10-regression/p14-all (screenshots; logs only are committed)
+
+=== lane real: commLink, dealFilesReal, legacyHazards, staticGuard ===
+[lane:real] PASS - server booted (CSP_MODE=product default), /api/auth/mode answers :: {"mode":"real","demoOpen":false,"accountsWritable":true}
+[lane:real] PASS - bootstrap-admin created the first admin
+[commLink@real] PASS - IL bound to deal A sent a comm (201, deal-store URL) :: /api/files/communications/comm_mv511vwj2bb0def5.html
+[commLink@real] PASS - PMO bound to deal A sent a comm (201, deal-store URL) :: /api/files/communications/comm_mv511vyxcc0c418d.html
+[commLink@real] PASS - il-desktop-1440: the popup's document request carried the ma_session cookie :: cookie header present (value not logged)
+[commLink@real] PASS - il-desktop-1440: the popup answered 200 :: 200
+[commLink@real] PASS - il-desktop-1440: content-security-policy equals the D-14-02 comm string :: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'
+[commLink@real] PASS - il-desktop-1440: content-type text/html, cache-control no-store, nosniff :: {"type":"text/html; charset=utf-8","cache":"no-store","nosniff":"nosniff"}
+[commLink@real] PASS - il-desktop-1440: the subject is visible in the popup :: subject text found
+[commLink@real] PASS - il-phone-390: the popup's document request carried the ma_session cookie :: cookie header present (value not logged)
+[commLink@real] PASS - il-phone-390: the popup answered 200 :: 200
+[commLink@real] PASS - il-phone-390: content-security-policy equals the D-14-02 comm string :: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'
+[commLink@real] PASS - il-phone-390: content-type text/html, cache-control no-store, nosniff :: {"type":"text/html; charset=utf-8","cache":"no-store","nosniff":"nosniff"}
+[commLink@real] PASS - il-phone-390: the subject is visible in the popup :: subject text found
+[commLink@real] PASS - pmo-desktop-1440: the popup's document request carried the ma_session cookie :: cookie header present (value not logged)
+[commLink@real] PASS - pmo-desktop-1440: the popup answered 200 :: 200
+[commLink@real] PASS - pmo-desktop-1440: content-security-policy equals the D-14-02 comm string :: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'
+[commLink@real] PASS - pmo-desktop-1440: content-type text/html, cache-control no-store, nosniff :: {"type":"text/html; charset=utf-8","cache":"no-store","nosniff":"nosniff"}
+[commLink@real] PASS - pmo-desktop-1440: the subject is visible in the popup :: subject text found
+[commLink@real] PASS - pmo-phone-390: the popup's document request carried the ma_session cookie :: cookie header present (value not logged)
+[commLink@real] PASS - pmo-phone-390: the popup answered 200 :: 200
+[commLink@real] PASS - pmo-phone-390: content-security-policy equals the D-14-02 comm string :: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'
+[commLink@real] PASS - pmo-phone-390: content-type text/html, cache-control no-store, nosniff :: {"type":"text/html; charset=utf-8","cache":"no-store","nosniff":"nosniff"}
+[commLink@real] PASS - pmo-phone-390: the subject is visible in the popup :: subject text found
+[commLink@real] PASS - IL bound to deal B (member of A) gets 404 at the same URL :: 404
+[commLink@real] PASS - the 404 body carries neither the subject nor the comm id :: {"error":"Not found"}
+[commLink@real] PASS - an anonymous context gets 401 :: 401
+[commLink@real] PASS - the 401 body does not carry the subject :: {"error":"Login required.","authRequired":true}
+[commLink@real] PASS - an employee of deal A gets 403 (role-read rule) :: 403
+[dealFilesReal@real] PASS - admin bound to deal A uploads a PNG: 200, deal-store url, record has no original file name :: {"url":"/api/files/media/media_mv5125gc8d7aa2aa.png","keys":["id","kind","url","fileBytes","fileSha256","timestamp"]}
+[dealFilesReal@real] PASS - the file exists only in <MA_DATA_DIR>/deals/<deal>.files/media/ (0600 file, 0700 directories) :: {"file":"600","root":"700","kindDir":"700"}
+[dealFilesReal@real] PASS - the original file name appears nowhere in the deal file tree (names, not contents) :: ["communications","communications/comm_mv511vwj2bb0def5.html","communications/comm_mv511vyxcc0c418d.html","media","media/media_mv5125gc8d7aa2aa.png"]
+[dealFilesReal@real] PASS - public/ is byte-identical after the upload (sha256 tree hash)
+[dealFilesReal@real] PASS - GET by the uploading admin: 200 with the stored bytes :: {"status":200,"bytes":70}
+[dealFilesReal@real] PASS - headers: image/png, nosniff, no-store, CORP same-origin, Content-Disposition inline with the minted name :: {"type":"image/png","cache":"no-store","corp":"same-origin","disposition":"inline; filename=\"media_mv5125gc8d7aa2aa.png\""}
+[dealFilesReal@real] PASS - Content-Security-Policy is exactly SLIDE_SANDBOX_CSP; no Report-Only header :: sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'
+[dealFilesReal@real] PASS - no ETag, Last-Modified, Accept-Ranges or Content-Range :: {"etag":null,"lastModified":null,"acceptRanges":null}
+[dealFilesReal@real] PASS - a Range request is a full 200, never 206 :: {"status":200,"bytes":70}
+[dealFilesReal@real] PASS - IL of deal A reads the media file (200) :: 200
+[dealFilesReal@real] PASS - employee of deal A reads the media file (200, media is an ALL-roles read) :: 200
+[dealFilesReal@real] PASS - IL bound to deal B (a member of A too) gets 404 at the same URL :: 404
+[dealFilesReal@real] PASS - no cookie: 401 and no bytes :: 401
+[dealFilesReal@real] PASS - hostile spelling (upper-case name) is 404 and serves no image bytes :: 404
+[dealFilesReal@real] PASS - hostile spelling (trailing dot) is 404 and serves no image bytes :: 404
+[dealFilesReal@real] PASS - hostile spelling (encoded traversal) is 404 and serves no image bytes :: 404
+[dealFilesReal@real] PASS - hostile spelling (encoded backslash traversal) is 404 and serves no image bytes :: 404
+[dealFilesReal@real] PASS - hostile spelling (unknown id) is 404 and serves no image bytes :: 404
+[dealFilesReal@real] PASS - hostile spelling (wrong kind directory) is 404 and serves no image bytes :: 404
+[dealFilesReal@real] PASS - IL bound to deal A sends a comm: 201, /api/files/communications url :: /api/files/communications/comm_mv5125k78c94c9e5.html
+[dealFilesReal@real] PASS - IL reads the comm (200) with exactly the D-14-02 comm CSP and no-store :: {"status":200,"csp":"sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'"}
+[dealFilesReal@real] PASS - PMO of deal A reads the comm (200, staff read) :: 200
+[dealFilesReal@real] PASS - employee of deal A gets 403 (role-read rule) on the comm :: 403
+[dealFilesReal@real] PASS - IL bound to deal B gets 404 on the comm :: 404
+[dealFilesReal@real] PASS - no cookie: 401 on the comm :: 401
+[dealFilesReal@real] PASS - a Range request on the comm is a full 200 :: {"status":200,"bytes":4934}
+[dealFilesReal@real] PASS - admin bound to deal A uploads a plain HTML slide: 200, /api/files/slides url :: /api/files/slides/slidefile_mv5125la9c987a08.html
+[dealFilesReal@real] PASS - the slide is served with exactly SLIDE_SANDBOX_CSP, text/html, no-store :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[dealFilesReal@real] PASS - IL bound to deal B gets 404 on the slide :: 404
+[dealFilesReal@real] PASS - no cookie: 401 on the slide :: 401
+[dealFilesReal@real] PASS - overlay 1440: window.openHtmlSlide exists and was called
+[dealFilesReal@real] PASS - overlay 1440: the iframe is sandboxed allow-scripts only (no allow-same-origin) :: allow-scripts
+[dealFilesReal@real] PASS - overlay 1440: the sandboxed frame rendered the slide (non-blank, marker text visible) :: P14 deal slide mv5125dh
+
+Synthetic slide stored in the deal file store.
+[dealFilesReal@real] PASS - overlay 1440: the frame fills the viewport width (1440) :: {"x":0,"y":50.75,"width":1440,"height":849.25}
+[dealFilesReal@real] PASS - overlay 1440: the iframe navigation carried the ma_session cookie :: cookie header present (value not logged)
+[dealFilesReal@real] PASS - overlay 1440: the iframe navigation answered 200 with exactly SLIDE_SANDBOX_CSP :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[dealFilesReal@real] PASS - overlay 1440: no page error, no external request :: {"pageErrors":[],"external":[]}
+  screenshot p14-deal-slide-overlay-1440.jpg 19759 bytes
+[dealFilesReal@real] PASS - overlay 390: window.openHtmlSlide exists and was called
+[dealFilesReal@real] PASS - overlay 390: the iframe is sandboxed allow-scripts only (no allow-same-origin) :: allow-scripts
+[dealFilesReal@real] PASS - overlay 390: the sandboxed frame rendered the slide (non-blank, marker text visible) :: P14 deal slide mv5125dh
+
+Synthetic slide stored in the deal file store.
+[dealFilesReal@real] PASS - overlay 390: the frame fills the viewport width (390) :: {"x":0,"y":46.96875,"width":390,"height":797.03125}
+[dealFilesReal@real] PASS - overlay 390: the iframe navigation carried the ma_session cookie :: cookie header present (value not logged)
+[dealFilesReal@real] PASS - overlay 390: the iframe navigation answered 200 with exactly SLIDE_SANDBOX_CSP :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[dealFilesReal@real] PASS - overlay 390: no page error, no external request :: {"pageErrors":[],"external":[]}
+  screenshot p14-deal-slide-overlay-390.jpg 11192 bytes
+[dealFilesReal@real] PASS - unbound admin: POST /api/media is 409 with exactly the dealRequired body :: {"status":409,"body":{"error":"Choose a deal first: files are kept with a deal.","dealRequired":true}}
+[dealFilesReal@real] PASS - unbound admin: POST /api/slides/upload is 409 with exactly the dealRequired body :: {"status":409,"body":{"error":"Choose a deal first: files are kept with a deal.","dealRequired":true}}
+[dealFilesReal@real] PASS - unbound admin: POST /api/communications/send is 409 with exactly the dealRequired body :: {"status":409,"body":{"error":"Choose a deal first: files are kept with a deal.","dealRequired":true}}
+[dealFilesReal@real] PASS - unbound admin: DELETE /api/media/:id is 409 and the deal-A file survives :: {"status":409,"body":{"error":"Choose a deal first: files are kept with a deal.","dealRequired":true},"fileStillThere":true}
+[dealFilesReal@real] PASS - unbound admin: DELETE /api/communications/:id is 409 :: {"status":409,"body":{"error":"Choose a deal first: files are kept with a deal.","dealRequired":true}}
+[dealFilesReal@real] PASS - unbound admin: GET /api/files/media/<name> is 404 (no deal, no lookup) :: 404
+[dealFilesReal@real] PASS - public/ is byte-identical at the end of the scenario (sha256 tree hash)
+[legacyHazards@real] PASS - download-zip: anonymous GET is 404 (never a zip) on all 5 spellings :: all 404
+[legacyHazards@real] PASS - download-zip: employee GET is 404 (never a zip) on all 5 spellings :: all 404
+[legacyHazards@real] PASS - download-zip: pmo GET is 404 (never a zip) on all 5 spellings :: all 404
+[legacyHazards@real] PASS - download-zip: IL (hrbp) GET is 404 (never a zip) on all 5 spellings :: all 404
+[legacyHazards@real] PASS - download-zip: admin GET is 404 (never a zip) on all 5 spellings :: all 404
+[legacyHazards@real] PASS - download-zip: POST (any method) is 404 as well :: 404
+[legacyHazards@real] PASS - real: anonymous POST new-ma / migrate-db is 404 { error: 'Not found' } on all 10 spellings :: all 404
+[legacyHazards@real] PASS - real: IL (hrbp) POST new-ma / migrate-db is 404 { error: 'Not found' } on all 10 spellings :: all 404
+[legacyHazards@real] PASS - real: admin POST new-ma / migrate-db is 404 { error: 'Not found' } on all 10 spellings :: all 404
+LAYOUT real-admin 1440 scrollWidth=1440 clientWidth=1440 overflowing=0 PASS
+  VIS real-admin 1440 pill=false customMaCard=false migrationCard=false portableText=false zipLink=false scanned=212
+[legacyHazards@real] PASS - admin console real-admin @1440: pill=false migCard=false customCard=false, no Portable card, no download-zip link, no horizontal overflow :: {"pill":false,"customCard":false,"migCard":false}
+LAYOUT real-admin 768 scrollWidth=768 clientWidth=768 overflowing=0 PASS
+  VIS real-admin 768 pill=false customMaCard=false migrationCard=false portableText=false zipLink=false scanned=207
+[legacyHazards@real] PASS - admin console real-admin @768: pill=false migCard=false customCard=false, no Portable card, no download-zip link, no horizontal overflow :: {"pill":false,"customCard":false,"migCard":false}
+LAYOUT real-admin 390 scrollWidth=390 clientWidth=390 overflowing=0 PASS
+  VIS real-admin 390 pill=false customMaCard=false migrationCard=false portableText=false zipLink=false scanned=207
+[legacyHazards@real] PASS - admin console real-admin @390: pill=false migCard=false customCard=false, no Portable card, no download-zip link, no horizontal overflow :: {"pill":false,"customCard":false,"migCard":false}
+[staticGuard@real] PASS - anonymous GET /sent_emails/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /sent_emails/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /sent_emails/comm_1783454326531.html?v=1 -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /sent_emails/comm_1783454326531.html?v=1 -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /SENT_EMAILS/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /SENT_EMAILS/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /Sent_Emails/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /Sent_Emails/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /%73ent_emails/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /%73ent_emails/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /sent_emails%2Fcomm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /sent_emails%2Fcomm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /js/../sent_emails/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /js/../sent_emails/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /js/%2e%2e/sent_emails/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /js/%2e%2e/sent_emails/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET //sent_emails//comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD //sent_emails//comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /sent_emails./comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /sent_emails./comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /sent_emails%20/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /sent_emails%20/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /sent_emails%5Ccomm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /sent_emails%5Ccomm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /sent_emails::$DATA/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /sent_emails::$DATA/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /SENT_E~1/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /SENT_E~1/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /%C5%BFent_emails/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /%C5%BFent_emails/comm_1783454326531.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /sent_emails -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /sent_emails -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /sent_emails/ -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /sent_emails/ -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /uploads -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /uploads -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /uploads/ -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /uploads/ -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /uploads/foo -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /uploads/foo -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /UPLOADS/foo -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /UPLOADS/foo -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /%75ploads/slides/x.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /%75ploads/slides/x.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /js/../uploads/foo -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /js/../uploads/foo -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - anonymous GET /uploads/slides/1_aa_probe.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":9,"body":"Not found"}
+[staticGuard@real] PASS - anonymous HEAD /uploads/slides/1_aa_probe.html -> 404 text/plain, no bytes, no index.html :: {"status":404,"type":"text/plain; charset=utf-8","bytes":0,"body":""}
+[staticGuard@real] PASS - all 48 anonymous probes (GET + HEAD) refused :: {"failed":0}
+[staticGuard@real] PASS - il (signed in, bound to deal A) GET /sent_emails/comm_1783454326531.html -> the same fixed 404 :: {"status":404}
+[staticGuard@real] PASS - admin (signed in, bound to deal A) GET /sent_emails/comm_1783454326531.html -> the same fixed 404 :: {"status":404}
+[staticGuard@real] PASS - positive control /index.html is served (200) :: {"status":200,"bytes":5941}
+[staticGuard@real] PASS - positive control /js/transitions.js is served (200) :: {"status":200,"bytes":247506}
+[staticGuard@real] PASS - browser: /sent_emails/<showcase e-mail> is a 404 plain-text document reading `Not found` :: {"status":404,"info":{"contentType":"text/plain","text":"Not found","scripts":0,"title":""}}
+[staticGuard@real] PASS - browser: /uploads/foo is a 404 plain-text document reading `Not found` (never the index page) :: {"status":404,"info":{"contentType":"text/plain","text":"Not found"}}
+[lane:real] PASS - real-lane child left the public/ tree byte-identical (sha256 tree hash) :: fd341eb94d87819c
+
+=== lane dev: demoEmail, legacyHazards, staticGuard ===
+[lane:dev] PASS - server booted (CSP_MODE=product default), /api/auth/mode answers :: {"mode":"dev","demoOpen":false,"accountsWritable":true}
+[demoEmail@dev] PASS - anonymous GET of the showcase e-mail answers 200 :: 200
+[demoEmail@dev] PASS - showcase e-mail bytes equal the committed git blob (4965 bytes) :: {"served":4965,"committed":4965}
+[demoEmail@dev] PASS - anonymous top-level navigation to the showcase e-mail answers 200 :: 200
+[legacyHazards@dev] PASS - download-zip: anonymous GET is 404 (never a zip) on all 5 spellings :: all 404
+[legacyHazards@dev] PASS - download-zip: employee GET is 404 (never a zip) on all 5 spellings :: all 404
+[legacyHazards@dev] PASS - download-zip: pmo GET is 404 (never a zip) on all 5 spellings :: all 404
+[legacyHazards@dev] PASS - download-zip: IL (hrbp) GET is 404 (never a zip) on all 5 spellings :: all 404
+[legacyHazards@dev] PASS - download-zip: admin GET is 404 (never a zip) on all 5 spellings :: all 404
+[legacyHazards@dev] PASS - download-zip: POST (any method) is 404 as well :: 404
+[legacyHazards@dev] PASS - dev: the deal-bound admin session reads /api/settings (200) - deal connection warmed :: 200
+[legacyHazards@dev] PASS - dev: the deal database file exists :: deal_mv512ltt1a604503.db
+[legacyHazards@dev] PASS - dev, deal-bound admin: new-ma is 403 with exactly the demo-only body :: {"status":403,"body":"{\"error\":\"This showcase-only feature is unavailable inside a real deal.\"}"}
+[legacyHazards@dev] PASS - dev, deal-bound admin: migrate-db is 403 with exactly the demo-only body :: {"status":403,"body":"{\"error\":\"This showcase-only feature is unavailable inside a real deal.\"}"}
+[legacyHazards@dev] PASS - dev, deal-bound admin: create project is 403 with exactly the demo-only body :: {"status":403,"body":"{\"error\":\"This showcase-only feature is unavailable inside a real deal.\"}"}
+[legacyHazards@dev] PASS - dev, deal-bound admin: activate project is 403 with exactly the demo-only body :: {"status":403,"body":"{\"error\":\"This showcase-only feature is unavailable inside a real deal.\"}"}
+[legacyHazards@dev] PASS - dev, deal-bound admin: delete project is 403 with exactly the demo-only body :: {"status":403,"body":"{\"error\":\"This showcase-only feature is unavailable inside a real deal.\"}"}
+[legacyHazards@dev] PASS - dev, deal-bound admin: settings { demoMode: false } is 403 with exactly the demo-only body :: {"status":403,"body":"{\"error\":\"This showcase-only feature is unavailable inside a real deal.\"}"}
+[legacyHazards@dev] PASS - dev: the deal database file and its -wal are byte-identical after every refusal :: {"before":{"db":"513370a85665172b45d954d9f3f6fa8b0485cc89ce76ad3cd7f1c4b3e86e2661","wal":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"after":{"db":"513370a85665172b45d954d9f3f6fa8b0485cc89ce76ad3cd7f1c4b3e86e2661","wal":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}}
+[legacyHazards@dev] PASS - dev: the tracked showcase e-mail is still served (200) after the refusals :: 200
+LAYOUT dev-deal-bound 1440 scrollWidth=1440 clientWidth=1440 overflowing=0 PASS
+  VIS dev-deal-bound 1440 pill=false customMaCard=false migrationCard=false portableText=false zipLink=false scanned=224
+[legacyHazards@dev] PASS - admin console dev-deal-bound @1440: pill=false migCard=false customCard=false, no Portable card, no download-zip link, no horizontal overflow :: {"pill":false,"customCard":false,"migCard":false}
+LAYOUT dev-deal-bound 768 scrollWidth=768 clientWidth=768 overflowing=0 PASS
+  VIS dev-deal-bound 768 pill=false customMaCard=false migrationCard=false portableText=false zipLink=false scanned=219
+[legacyHazards@dev] PASS - admin console dev-deal-bound @768: pill=false migCard=false customCard=false, no Portable card, no download-zip link, no horizontal overflow :: {"pill":false,"customCard":false,"migCard":false}
+LAYOUT dev-deal-bound 390 scrollWidth=390 clientWidth=390 overflowing=0 PASS
+  VIS dev-deal-bound 390 pill=false customMaCard=false migrationCard=false portableText=false zipLink=false scanned=219
+[legacyHazards@dev] PASS - admin console dev-deal-bound @390: pill=false migCard=false customCard=false, no Portable card, no download-zip link, no horizontal overflow :: {"pill":false,"customCard":false,"migCard":false}
+LAYOUT dev-unbound 1440 scrollWidth=1440 clientWidth=1440 overflowing=0 PASS
+  VIS dev-unbound 1440 pill=true customMaCard=false migrationCard=true portableText=false zipLink=false scanned=364
+[legacyHazards@dev] PASS - admin console dev-unbound @1440: pill=true migCard=true, no Portable card, no download-zip link, no horizontal overflow :: {"pill":true,"customCard":false,"migCard":true}
+LAYOUT dev-unbound 768 scrollWidth=768 clientWidth=768 overflowing=0 PASS
+  VIS dev-unbound 768 pill=true customMaCard=false migrationCard=true portableText=false zipLink=false scanned=359
+[legacyHazards@dev] PASS - admin console dev-unbound @768: pill=true migCard=true, no Portable card, no download-zip link, no horizontal overflow :: {"pill":true,"customCard":false,"migCard":true}
+LAYOUT dev-unbound 390 scrollWidth=390 clientWidth=390 overflowing=0 PASS
+  VIS dev-unbound 390 pill=true customMaCard=false migrationCard=true portableText=false zipLink=false scanned=359
+[legacyHazards@dev] PASS - admin console dev-unbound @390: pill=true migCard=true, no Portable card, no download-zip link, no horizontal overflow :: {"pill":true,"customCard":false,"migCard":true}
+[staticGuard@dev] PASS - dev: anonymous GET /sent_emails/comm_1783454326531.html answers 200 text/html :: {"status":200,"type":"text/html; charset=utf-8"}
+[staticGuard@dev] PASS - dev: the served bytes equal the committed git blob (4965 bytes) :: {"served":4965,"committed":4965}
+[staticGuard@dev] PASS - dev: HEAD answers 200 with no body :: 200
+[staticGuard@dev] PASS - dev: /uploads/foo is not the real-mode guard answer (no rule outside real mode) :: {"status":200,"type":"text/html; charset=utf-8"}
+[staticGuard@dev] PASS - dev: browser navigation to the tracked e-mail answers 200 :: 200
+
+=== lane demo-open: demoEmail, demoUnchanged, legacyHazards, staticGuard ===
+[lane:demo-open] PASS - server booted (CSP_MODE=product default), /api/auth/mode answers :: {"mode":"demo","demoOpen":true,"accountsWritable":true}
+[demoEmail@demo-open] PASS - anonymous GET of the showcase e-mail answers 200 :: 200
+[demoEmail@demo-open] PASS - showcase e-mail bytes equal the committed git blob (4965 bytes) :: {"served":4965,"committed":4965}
+[demoEmail@demo-open] PASS - anonymous top-level navigation to the showcase e-mail answers 200 :: 200
+[demoEmail@demo-open] PASS - the showcase communications list renders legacy /sent_emails links :: {"links":1,"legacy":1}
+[demoEmail@demo-open] PASS - clicking the link (the showcase e-mail) opens it with 200 :: 200
+[demoUnchanged@demo-open] PASS - showcase e-mail: anonymous GET /sent_emails/<tracked> answers 200 text/html :: {"status":200,"type":"text/html; charset=utf-8"}
+[demoUnchanged@demo-open] PASS - showcase e-mail: bytes equal the committed git blob (4965 bytes) :: {"served":4965,"committed":4965}
+[demoUnchanged@demo-open] PASS - showcase e-mail: the browser opens it (200) :: 200
+[demoUnchanged@demo-open] PASS - showcase slide: anonymous GET /slides/welcome-slide.html answers 200 :: 200
+[demoUnchanged@demo-open] PASS - showcase slide: bytes equal the committed git blob (2471 bytes) :: {"served":2471,"committed":2471}
+[demoUnchanged@demo-open] PASS - showcase slide: /api/slides still lists it under the static url :: {"status":200}
+[demoUnchanged@demo-open] PASS - showcase slide @1440: the browser renders it (200, non-empty body) :: {"status":200,"chars":495}
+[demoUnchanged@demo-open] PASS - showcase slide @390: the browser renders it (200, non-empty body) :: {"status":200,"chars":495}
+[demoUnchanged@demo-open] PASS - demo lane: a comm send answers 201 with the legacy /sent_emails/<id>.html url :: /sent_emails/comm_mv51301k4f16f230.html
+[demoUnchanged@demo-open] PASS - demo lane: the stored e-mail is served anonymously at its legacy url (200) and carries the subject :: {"status":200,"bytes":4906}
+[demoUnchanged@demo-open] PASS - demo lane: deleting the comm answers 200 :: 200
+[demoUnchanged@demo-open] PASS - demo lane: the deleted e-mail is no longer served (not 200) :: 404
+[demoUnchanged@demo-open] PASS - demo lane: a media upload answers 200 with the legacy /uploads/<name> url and keeps its file name in the record :: {"url":"/uploads/1791796013079_p14-demo-mv512zg6.png","keys":["id","fileName","kind","url","timestamp"]}
+[demoUnchanged@demo-open] PASS - demo lane: the media file is served at /uploads/<name> (200 image/png) :: {"status":200,"type":"image/png"}
+[demoUnchanged@demo-open] PASS - demo lane: deleting the media record answers 200 :: 200
+[demoUnchanged@demo-open] PASS - demo lane: a slide upload answers 200 with the legacy /uploads/slides/<name> url :: /uploads/slides/1791796013094_dd0b58_p14-demo-mv512zg6.html
+[demoUnchanged@demo-open] PASS - demo lane: the slide is served with exactly SLIDE_SANDBOX_CSP and nosniff (Phase 13 headers unchanged) :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[legacyHazards@demo-open] PASS - download-zip: anonymous GET is 404 (never a zip) on all 5 spellings :: all 404
+[legacyHazards@demo-open] PASS - download-zip: admin session GET is 404 (never a zip) on all 5 spellings :: all 404
+[legacyHazards@demo-open] PASS - download-zip: POST (any method) is 404 as well :: 404
+[legacyHazards@demo-open] PASS - download-zip: an anonymous caller with a made-up admin token header is 404 (route gone, not 401/403) :: 404
+[staticGuard@demo-open] PASS - demo-open: anonymous GET /sent_emails/comm_1783454326531.html answers 200 text/html :: {"status":200,"type":"text/html; charset=utf-8"}
+[staticGuard@demo-open] PASS - demo-open: the served bytes equal the committed git blob (4965 bytes) :: {"served":4965,"committed":4965}
+[staticGuard@demo-open] PASS - demo-open: HEAD answers 200 with no body :: 200
+[staticGuard@demo-open] PASS - demo-open: /uploads/foo is not the real-mode guard answer (no rule outside real mode) :: {"status":200,"type":"text/html; charset=utf-8"}
+[staticGuard@demo-open] PASS - demo-open: browser navigation to the tracked e-mail answers 200 :: 200
+[data-integrity] PASS - committed data/demo.db and data/control.db (+ -wal) sha256 unchanged :: 4 value(s) identical
+[data-integrity] PASS - `git status --porcelain -- data public` unchanged :: clean
+
+213 PASS, 0 FAIL.
+EXIT=0
