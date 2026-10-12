@@ -2,19 +2,23 @@
 phase: 13
 slug: content-safety
 status: OPEN_THREATS
-verdict: OPEN_THREATS (non-blocking — one MEDIUM open threat below the HIGH gate; ship gate not triggered)
+verdict: OPEN_THREATS (non-blocking — baseline 70/70 closed after the 2026-10-12 delta audit; four NEW non-blocking concerns SC-10..13, highest MEDIUM; ship gate not triggered)
 # threats_open = count of OPEN threats at or above workflow.security_block_on severity (the blocking gate)
 threats_total: 70
-threats_closed: 69
-threats_mitigated: 63
+threats_closed: 70
+threats_mitigated: 64
 threats_accepted: 6
-threats_open_nonblocking: 1
+threats_open_nonblocking: 0
 threats_open: 0
+concerns_open_nonblocking: 4   # SC-10 (medium), SC-11 (low), SC-12 (low), SC-13 (info) — new in the delta audit, not counted in threats_total
 asvs_level: 1
 block_on: high
 audited: 2026-10-11
 audited_head: ef1c2b7
 audited_commit: ef1c2b70814561de76a96da74063d22bef8afa0b
+delta_audited: 2026-10-12
+delta_audited_head: d25bcfc   # = tag v3.0.0-rc.1 + 1 docs commit; delta range ef1c2b7..d25bcfc (change sets D1-D4, see "Delta audit")
+delta_auditor: gsd-security-auditor (opus, adaptive profile)
 diff_base: a0656ef
 auditor: Claude Fable 5.1 (gsd-security-auditor, second-opinion model)
 suite: 1705 tests / 1704 pass / 0 fail / 1 skipped (Windows-only live row) — node --test, 32 s, re-run by the auditor at ef1c2b7
@@ -79,7 +83,7 @@ still valid. OPEN = declared mitigation absent (here: in one lane).
 | T-13-10 | Info — Gemini egress of MNPI | high | mitigate | `lib/egress.js:28-33` real default off; route markers `server.js:2750-2752,4041-4043`, empty key `:4173`; backstop `aiService.js:8-16,26,333,500` | `egress-settings` "zero outbound" subtest; live real: `/api/ai/insight` → `{egressDisabled:'gemini'}`, `/api/rag/upload` (4 spellings/callers) → 404 | CLOSED |
 | T-13-11 | Info — browser egress (HF/YouTube/fonts) | medium | mitigate | `lib/csp.js:48-68` origins only while the switch is on; `public/css/style.css:6-35` local `@font-face` | live real default header carries no `http`/`https` token; grep: no CDN reference; `egress-real-mode` green | CLOSED |
 | T-13-12 | EoP — non-admin enabling egress | high | mitigate | `server.js:733` + `lib/readPolicy.js:35` (`/api/admin` admin-only every method), inline `isAdminRequest` `:3097`; `validators/settings.js:242-247` `.strict()` booleans | live: hrbp GET/POST 403, anon 401, `{}`/non-boolean/unknown key 400; demo-open anon POST 403 (switch unchanged) | CLOSED |
-| T-13-13 | Repudiation — silent egress change | **medium** | mitigate | `server.js:3107-3114` `egress-settings-changed` with actor/before/after | real mode: exactly 2 hashed `audit_log` rows for 2 accepted changes, none for the refused ones (probe 2). **Absent under `DEMO_OPEN=1` + `X-Admin-Token`: change persisted, 500, no row** (probe 3) — see Open threats | **OPEN (non-blocking)** |
+| T-13-13 | Repudiation — silent egress change | **medium** | mitigate | `server.js:3107-3114` `egress-settings-changed` with actor/before/after | real mode: exactly 2 hashed `audit_log` rows for 2 accepted changes, none for the refused ones (probe 2). **Absent under `DEMO_OPEN=1` + `X-Admin-Token`: change persisted, 500, no row** (probe 3) — see Open threats | **CLOSED** (delta audit 2026-10-12: fixed by `5a329aa`, audit row written before `egress.set()`, `server.js:3161-3192`; tests `egress-settings.test.js:154,:192` go red on revert) |
 | T-13-14 | Tampering — stale setting in another process | medium | mitigate | `lib/egress.js:56-69` `PRAGMA data_version` + generation; `db/controlStore.js` `runtimeDataVersion()` | `egress-settings` cross-process subtest; live: process 2 saw process 1's switch, process 1 saw process 2's switch-off on the next request | CLOSED |
 | T-13-15 | DoS — per-request settings read | low | mitigate | one pragma per request `egress.js:58`, memoised header strings `csp.js:104-121` | code; budget re-measure belongs to 13-14 (in flight) | CLOSED |
 | T-13-16 | Supply chain — font binaries | low | accept | `public/vendor/fonts/*.woff2` + OFL texts, served static only | sha256 of the 4 files equal the 13-02 SUMMARY table, `wOF2` magic; AR-13-01 | CLOSED (accepted) |
@@ -152,9 +156,7 @@ None.
 
 ### Open (non-blocking — severity below the HIGH threshold)
 
-| Threat ID | Category | Severity | Mitigation expected | Found | Reproduction | Minimal fix |
-|-----------|----------|----------|---------------------|-------|--------------|-------------|
-| T-13-13 | Repudiation — silent egress change | medium | `egress-settings-changed` security event with actor + before/after on EVERY accepted change (`server.js:3107-3114`) | Present for session-authenticated admins (real/dev). **Absent for the break-glass lane under `DEMO_OPEN=1`:** the `/api` gate resolves `X-Admin-Token` to the `admin-token` identity (`server.js:1098`), then the open-mode branch unconditionally sets `req.portalUser = null` (`:1125-1127`); the route re-admits the token via `isAdminRequest()` (`:3097`), calls `egress.set()` (`:3107` — persisted to runtime.db) and THEN `recordSecurityEvent({ actor: null })`, which throws by design (`db/auditHook.js:292-293`). Result: change applied, response 500 `Internal server error`, no `egress-settings-changed` row (only the gate's `admin-token-use` row names the path, not the values). DEPLOYMENT.md states this path works. | isolated dev child with `DEMO_OPEN=1 ADMIN_TOKEN=…`: `POST /api/admin/egress {"youtube":false}` + `X-Admin-Token` → `500`; `GET /api/admin/egress` effective.youtube `true → false`; `audit_log` rows with action like `%egress%` = `[]`; child stderr `recordSecurityEvent() called with no resolved actor` | In the route: `const actor = req.portalUser || (isAdminRequest(req) ? { username: 'admin-token', role: 'admin', sessionId: null } : null);` and record the event BEFORE (or transactionally with) `egress.set()` so a failed audit never leaves an unaudited change; add an `egress-settings` test row "DEMO_OPEN + X-Admin-Token: 200, one audit row with actor admin-token" (and the same row for `GET /api/admin/csp-violations` which already works). `/gsd-quick`. |
+None among the 70 registered threats. **T-13-13 was CLOSED** by `5a329aa` (committed 6 minutes after this audit was written) and re-verified by the 2026-10-12 delta audit — see "Delta audit" below. Four new, unregistered non-blocking concerns (SC-10..SC-13) are recorded there.
 
 ## Review findings — disposition re-check on the final code
 
@@ -257,7 +259,7 @@ real-mode sessions land in the lenient demo copy — the egress and slide probes
 
 ## Residual risks to carry into Phase 14 / Phase 23
 
-1. **T-13-13 (demo-open + break-glass egress change unaudited, 500 with the change applied)** — two-line fix + test row; re-check in Phase 23.
+1. ~~**T-13-13** (demo-open + break-glass egress change unaudited)~~ — CLOSED by `5a329aa`, re-verified 2026-10-12. **New carry-in:** SC-10 (v2.1.0 is still the "Latest" public release and still contains F-1 and the CR3-02 token bridge — needs an advisory or a patched stable release) and SC-13 (archived deals not refused by the F-1 mount rule).
 2. **SC-01 documentation debt** — the `public/uploads/` upgrade audit and the stored-link rule are operator-facing controls that exist only in planning artifacts until 13-14 lands them.
 3. **AR-13-11** — legacy active content under `public/uploads/` (any role, any mode) is served same-origin until Phase 14's static guard; a legacy `.js` there satisfies `script-src 'self'`.
 4. **SC-02** — unbounded media library (anonymous under `DEMO_OPEN`); Phase 14 `MA_MEDIA_QUOTA_MB`.
@@ -278,3 +280,44 @@ real-mode sessions land in the lenient demo copy — the egress and slide probes
 
 No implementation file was modified by this audit. The only file written is this document; probe scripts and the TAP log
 live in the session scratchpad and every temp data directory, child process and the exported tree copy were removed.
+
+## Delta audit — 2026-10-12 (ef1c2b7 → d25bcfc)
+
+Scope: everything that changed after this audit's baseline. Method: static review (`git show`, `grep`, `git archive HEAD | tar -t`, read-only `gh` metadata) plus three named test files run against a scratch export of HEAD — once unchanged and once each with only its one fix reverted, to prove each test goes red without the fix. No repository file was modified by the auditor.
+
+### Closed
+| ID | Change set | Sev | Status | Evidence |
+|----|------------|-----|--------|----------|
+| T-13-13 | D1 `5a329aa` | medium | CLOSED | `server.js:3161-3163` actor falls back to attributed `admin-token`; `:3177-3184` audit row written BEFORE `egress.set()`; `:3185-3192` compensating `egress-settings-change-failed` row + rethrow. Tests `egress-settings.test.js:154` (200, one row, actor `admin-token`) and `:192` (audit failure leaves setting unchanged) — **both fail on revert** (`expected 200, actual 500`). |
+| SC-04 / SC-05 | D1 | info | CLOSED | `server.js:263-265` no-store on the `/API` 404; `:3848` logs error code only. |
+| F-1 | D2 `677a3a2` | high | CLOSED | One mount-level rule `server.js:2227-2232` (`isDealMember`, else `404 {"error":"Deal not found."}`), registered after the static routes and before all 5 `:id` handlers (`:2240,:2272,:2370,:2396,:2448`). `db/controlStore.js:235-241` returns false for missing AND non-member → byte-identical body, no existence oracle. Admin-only `/api/admin/deals/:id*` never open under DEMO_OPEN. `deal-membership-control-plane.test.js` 7/7; tests (a),(d),(e) fail on revert. |
+| CR3-02 | D3 `2977845` | medium | CLOSED | No `public/**` path stores, reads or sends X-Admin-Token (only a comment, `assessments.js:115`). Session resolved first `server.js:1105-1107`; `isAdminRequest` follows the same rule (`:1228`). `admin-token-bridge.test.js:182` fails with precedence reverted; 8/8 pass at HEAD. |
+| CR3-03 | D3 | low | CLOSED | `client-storage.js:152-160`, `login.js:140-142`. |
+| CR3-04 | D3 `b985e11` | low | CLOSED | `dashboard.js:1183-1238` renders the AI plan via `MASafeHtml.render`, fails closed if the renderer is missing. |
+| R-1 | D4 | high | CLOSED | `.gitattributes` export-ignore + `build-release.sh:304-368` exclusion list + `:512-533` hygiene checks. `git archive HEAD`: 3447 entries, 0 matching `.planning`, `.claude`, `.github`, `test/`, `data/real`, `.env`, `.pem`, `-wal`. rc.1 `MANIFEST.txt` 39 PASS / 0 FAIL. |
+| R-2 | D4 | high | CLOSED (shipped bytes) | Official archive checked against `SHASUMS256.txt` over HTTPS, extracted binary compared byte-for-byte; mismatch dies (`:255-292`). Remaining gap: SC-11. |
+| R-3 | D4 | medium | CLOSED | Semver regex `:90`; `--commit` must equal HEAD; dirty tree refused; `--out` outside repo; expansions quoted. |
+| R-4 | D4 | high | CLOSED | `release-smoke.yml`: `workflow_dispatch` only; no `pull_request_target`, no `secrets.*`; no `${{ }}` inside any `run:` body; `GH_TOKEN` scoped to the two download steps. |
+| R-5 | D4 | low | CLOSED | Uploads only `$RUNNER_TEMP/smoke/logs`; throw-away password masked, login body deleted. |
+| R-6 | D4 | medium | CLOSED for HEAD and rc.1 | 0 `.planning/security/*` entries in `git archive` of either. Older tags: see SC-10. |
+
+### New non-blocking concerns (below the HIGH gate; `threats_open` stays 0)
+| ID | Sev | Finding | Recommendation |
+|----|-----|---------|----------------|
+| **SC-10** | **medium** | **v2.1.0 is still GitHub's "Latest" (the only non-prerelease) and still contains F-1 and the CR3-02 token bridge**; fixes ship only in rc.1, labelled "not production-ready". The repo is PUBLIC and `.planning/` is pushed; v2.1.0's tag predates `export-ignore`, so its "Source code" archive carries 226 `.planning` files incl. `.planning/security/MILESTONE-v2.1.0-*-REVIEW.md` (one exposes a developer home path). A non-member Integration Lead on a shared v2.1.0 host who knows a deal id can read/rewrite another deal's clean-room grants via `/api/deals/<id>/grants`. | Publish an advisory for v2.1.0 (release-notes edit or GitHub Security Advisory) naming F-1 and CR3-02 and the upgrade path, or ship a patched stable release. Decide whether `.planning/` belongs in a public repo. **Needs user decision.** |
+| SC-11 | low | `build-release.sh` RUNS the downloaded macOS `node` (`:246`) BEFORE the nodejs.org check (`:288-292`); no expected Node version pinned; no GPG check. Replacing a prior release asset yields code execution on the release builder's workstation. | Pin version + sha256, hash-compare before executing, verify `SHASUMS256.txt.sig`. |
+| SC-12 | low | `release-smoke.yml`: `permissions: contents: write` for the whole job (`:77-78`); actions pinned to movable major tags (`setup-node@v4`, `upload-artifact@v4`); `SHA256SUMS` is unsigned and lives in the same release it protects; checksum check passes when `SHA256SUMS` is absent. | Pin actions by commit SHA; split the write permission into its own job or record as accepted risk until Phase 21; sign/attest assets. |
+| SC-13 | info | F-1 mount rule does not treat an **archived** deal as missing: a member hrbp can still read grants and write grants / `vdr-access-grant` audit rows on an archived deal (resolver `db/resolver.js:116` and `select` `server.js:2191` both refuse archived). No oracle for non-members. | Refuse archived deals in the mount rule with the same 404 for non-admins. |
+
+**Not verified by the delta audit:** the PowerShell (Windows) lane and `gh` draft-asset behaviour on GitHub; the published rc.1 zips themselves (only `MANIFEST.txt` and `SHA256SUMS` were read); whether the v2.1.0 turnkey zips contain `.planning`.
+
+**Delta verdict: OPEN_THREATS, non-blocking — `threats_open: 0`.**
+
+## Security Audit 2026-10-12
+
+| Metric | Count |
+|---|---|
+| Threats found | 70 |
+| Closed | 70 |
+| Open | 0 |
+| Delta concerns (non-blocking) | 4 |
