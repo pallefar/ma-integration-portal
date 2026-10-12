@@ -1,0 +1,123 @@
+# gate log - filtered by plan 14-10: `node scripts/test-gate.js --runs 20 --no-soak` streams each child's full TAP
+# (about 12,000 lines per run, 20+ MB for 20 runs); only the verdict-bearing lines are kept below (run lines, TAP
+# summary counters, every "not ok" with its diagnostic block, GATE verdict, isolation, uptime, EXIT).
+# 119926 per-test lines dropped. Attempt 2: runs 1-9 green, run 10 failed on the known load-sensitive soak-correlator 2-process smoke (one of two server processes not ready within 15 s); kept, not reused as proof. ISOLATION used the runner's sidecar rule (-shm ignored, empty -wal == absent).
+11:33  up 6 days,  4:15, 5 users, load averages: 6.01 12.60 19.81
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 58886.607417
+run 1/20: pass=1876 fail=0 (58975 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 61145.432625
+run 2/20: pass=1876 fail=0 (61229 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 65775.7635
+run 3/20: pass=1876 fail=0 (65867 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 66867.201708
+run 4/20: pass=1876 fail=0 (66966 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 61480.594125
+run 5/20: pass=1876 fail=0 (61573 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 55508.503
+run 6/20: pass=1876 fail=0 (55604 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 47146.3575
+run 7/20: pass=1876 fail=0 (47234 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 42914.550125
+run 8/20: pass=1876 fail=0 (43006 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 36916.889041
+run 9/20: pass=1876 fail=0 (37007 ms)
+not ok 1561 - soak harness: a real 2-process smoke run passes every D-15 check (exit 0)
+  ---
+  duration_ms: 16399.258125
+  type: 'test'
+  location: '<REPO>/test/soak-correlator.test.js:88:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    soak harness exited 1:
+    soak: FAIL — harness error: Error: soak: 1 of 2 server processes never became ready within 15s
+    
+    1 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (<REPO>/test/soak-correlator.test.js:113:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# tests 1881
+# suites 0
+# pass 1875
+# fail 1
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 45109.850458
+run 10/20: pass=1875 fail=1 (45171 ms)
+test-gate: run 10 not green: exit code 1, fail=1
+GATE FAIL at run 10
+ISOLATION PASS: 3 file(s) under data/ byte-identical before and after (sha256; -shm ignored, empty -wal == absent)
+11:42  up 6 days,  4:24, 5 users, load averages: 12.97 22.55 23.72
+EXIT=1

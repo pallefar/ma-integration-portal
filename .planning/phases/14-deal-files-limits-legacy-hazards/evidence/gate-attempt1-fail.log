@@ -1,0 +1,179 @@
+# gate log - filtered by plan 14-10: `node scripts/test-gate.js --runs 20 --no-soak` streams each child's full TAP
+# (about 12,000 lines per run, 20+ MB for 20 runs); only the verdict-bearing lines are kept below (run lines, TAP
+# summary counters, every "not ok" with its diagnostic block, GATE verdict, isolation, uptime, EXIT).
+# 191884 per-test lines dropped. Attempt 1 of the 20x gate: runs 1-15 green, run 16 failed on the load-sensitive wall-clock test below (host load average 63 at that moment); kept, not reused as proof. The ISOLATION line is the wrapper's strict snapshot (it also counted new empty -wal / -shm sidecars of the committed control.db, which the Phase 14 runner's own rule ignores); the attempt-2 wrapper applies the runner's rule.
+11:09  up 6 days,  3:51, 5 users, load averages: 5.69 7.89 10.04
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 57773.8635
+run 1/20: pass=1876 fail=0 (57868 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 58938.79625
+run 2/20: pass=1876 fail=0 (59032 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 59338.291042
+run 3/20: pass=1876 fail=0 (59433 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 60775.805625
+run 4/20: pass=1876 fail=0 (60872 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 62813.136
+run 5/20: pass=1876 fail=0 (62910 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 66847.285167
+run 6/20: pass=1876 fail=0 (66957 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 60230.28625
+run 7/20: pass=1876 fail=0 (60325 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 62503.430708
+run 8/20: pass=1876 fail=0 (62596 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 59034.770292
+run 9/20: pass=1876 fail=0 (59131 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 50676.343709
+run 10/20: pass=1876 fail=0 (50768 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 54271.223458
+run 11/20: pass=1876 fail=0 (54361 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 54874.443042
+run 12/20: pass=1876 fail=0 (54964 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 54513.344833
+run 13/20: pass=1876 fail=0 (54611 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 61465.601125
+run 14/20: pass=1876 fail=0 (61577 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 57676.005875
+run 15/20: pass=1876 fail=0 (57769 ms)
+not ok 1488 - WR-A06: 200 000 nested <b> / <div> return inert escaped text in < 100 ms (was ~50 s / ~36 s)
+  ---
+  duration_ms: 1051.6145
+  type: 'test'
+  location: '<REPO>/test/sanitize-html.test.js:404:1'
+  failureType: 'testCodeFailure'
+  error: '<div> x 200 000: 164.4 ms (bound 100)'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (<REPO>/test/sanitize-html.test.js:416:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# tests 1881
+# suites 0
+# pass 1875
+# fail 1
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 80876.421833
+run 16/20: pass=1875 fail=1 (80972 ms)
+test-gate: run 16 not green: exit code 1, fail=1
+GATE FAIL at run 16
+ISOLATION FAIL: data/ changed during the gate
+1a2,3
+> fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb  data/control.db-shm
+> e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  data/control.db-wal
+11:25  up 6 days,  4:07, 5 users, load averages: 63.11 44.28 31.54
+EXIT=1

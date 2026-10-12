@@ -1,0 +1,189 @@
+# gate log - filtered by plan 14-10: `node scripts/test-gate.js --runs 20 --no-soak` streams each child's full TAP
+# (about 12,000 lines per run, 20+ MB for 20 runs); only the verdict-bearing lines are kept below (run lines, TAP
+# summary counters, every "not ok" with its diagnostic block, GATE verdict, isolation, uptime, EXIT).
+# 239862 per-test lines dropped. Attempt 3 (the third full gate attempt; attempts 1 and 2 are kept as gate-attempt1-fail.log and gate-attempt2-fail.log): 20 consecutive green runs, 1,876 pass / 0 fail / 5 skipped each, 35-39 s per run on a quieter host. ISOLATION used the runner's sidecar rule (-shm ignored, empty -wal == absent).
+11:44  up 6 days,  4:26, 5 users, load averages: 6.58 18.25 21.97
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 38420.535417
+run 1/20: pass=1876 fail=0 (38482 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 38899.377792
+run 2/20: pass=1876 fail=0 (38967 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 37753.150583
+run 3/20: pass=1876 fail=0 (37815 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 38212.236666
+run 4/20: pass=1876 fail=0 (38279 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 38220.578166
+run 5/20: pass=1876 fail=0 (38295 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 37862.329458
+run 6/20: pass=1876 fail=0 (37932 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 37501.7685
+run 7/20: pass=1876 fail=0 (37572 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 38667.069166
+run 8/20: pass=1876 fail=0 (38735 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 36528.479958
+run 9/20: pass=1876 fail=0 (36596 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 35408.429459
+run 10/20: pass=1876 fail=0 (35477 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 36735.548042
+run 11/20: pass=1876 fail=0 (36809 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 36533.979958
+run 12/20: pass=1876 fail=0 (36604 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 36629.620917
+run 13/20: pass=1876 fail=0 (36694 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 37342.503083
+run 14/20: pass=1876 fail=0 (37410 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 35100.910875
+run 15/20: pass=1876 fail=0 (35169 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 37108.940334
+run 16/20: pass=1876 fail=0 (37177 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 35407.6965
+run 17/20: pass=1876 fail=0 (35479 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 37333.4675
+run 18/20: pass=1876 fail=0 (37405 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 35192.43425
+run 19/20: pass=1876 fail=0 (35258 ms)
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 38077.672167
+run 20/20: pass=1876 fail=0 (38139 ms)
+GATE PASS runs=20
+ISOLATION PASS: 3 file(s) under data/ byte-identical before and after (sha256; -shm ignored, empty -wal == absent)
+11:56  up 6 days,  4:38, 5 users, load averages: 7.33 9.32 14.13
+EXIT=0
