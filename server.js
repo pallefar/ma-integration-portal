@@ -3272,6 +3272,34 @@ app.get('/api/admin/csp-violations', (req, res) => {
 // POST Reset Custom M&A Wizard state
 app.post('/api/settings/new-ma', (req, res) => {
   const db = readDb();
+  // [security] SAFE-08 / D-14-08 (d) / R5-08 (plan 14-07): the reset deletes ONLY
+  // the files it created. The old sweep unlinked every `comm_*` in
+  // public/sent_emails - the tracked showcase e-mail, files of other lanes and
+  // anything a project bundle still points at. Candidates are the minted names
+  // (the 14-01 regex: no separators, dots, case or 8.3 spellings) that the
+  // PRE-reset customCommunications records name under /sent_emails/; a candidate
+  // that any remaining record still references survives. No directory listing,
+  // no prefix sweep, and the files go only AFTER the records were written, so a
+  // failed write leaves everything referenced. Not audited: the demo store is
+  // never audited (D-08), and this route is unmounted in real mode.
+  const emailFiles = require('./db/dealFiles');
+  const SENT_PREFIX = '/sent_emails/';
+  const sentEmailName = (rec) => {
+    const p = rec && typeof rec.htmlEmailPath === 'string' ? rec.htmlEmailPath : '';
+    if (!p.startsWith(SENT_PREFIX)) return null;
+    const name = p.slice(SENT_PREFIX.length);
+    return emailFiles.isFileName('communications', name) ? name : null;
+  };
+  const candidates = new Set();
+  (db.customCommunications || []).forEach((rec) => { const n = sentEmailName(rec); if (n) candidates.add(n); });
+  const stillReferenced = new Set();
+  (db.communications || []).forEach((rec) => { const n = sentEmailName(rec); if (n) stillReferenced.add(n); });
+  (db.projects || []).forEach((project) => {
+    const bundle = project && project.data && Array.isArray(project.data.communications) ? project.data.communications : [];
+    bundle.forEach((rec) => { const n = sentEmailName(rec); if (n) stillReferenced.add(n); });
+  });
+  const ownedFiles = Array.from(candidates).filter((name) => !stillReferenced.has(name));
+
   db.customSettings = { demoMode: false };
   db.customEmployees = [];
   db.customHrbps = [];
@@ -3282,23 +3310,22 @@ app.post('/api/settings/new-ma', (req, res) => {
   db.customIntegrationTasks = [];
   db.customSynergyInitiatives = [];
   db.customRaidEntries = [];
-  
-  // Wipe custom physical emails
-  const emailDir = path.join(__dirname, 'public', 'sent_emails');
-  if (fs.existsSync(emailDir)) {
-    try {
-      const files = fs.readdirSync(emailDir);
-      files.forEach(file => {
-        if (file.startsWith('comm_')) {
-          fs.unlinkSync(path.join(emailDir, file));
-        }
-      });
-    } catch (e) {
-      console.warn("Could not wipe custom physical emails:", e);
-    }
-  }
 
   writeDb(db);
+
+  // Remove only the named, unreferenced files, inside the demo-lane directory
+  // (dirname equality, regular file only - a symlink or directory is left alone).
+  const emailDir = emailFiles.demoLaneDir('communications');
+  ownedFiles.forEach((name) => {
+    const target = path.join(emailDir, name);
+    try {
+      if (path.dirname(target) !== emailDir) return;
+      if (!fs.lstatSync(target).isFile()) return;
+      fs.unlinkSync(target);
+    } catch (e) {
+      if (e && e.code !== 'ENOENT') console.warn('[security] a reset e-mail file could not be removed (' + (e.code || 'error') + ')');
+    }
+  });
   res.json({ success: true, message: 'Custom M&A successfully reset.' });
 });
 
