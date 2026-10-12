@@ -1,0 +1,87 @@
+phase13-xss: playwright@1.63.0; csp-mode=enforce; evidence dir .planning/phases/13-content-safety/evidence/gap-closure-cr3-drift
+
+=== lane real: caching, sessionEnd ===
+[lane:real] PASS - server booted (CSP_MODE=enforce), /api/auth/mode answers :: {"mode":"real","demoOpen":false,"accountsWritable":true}
+[lane:real] PASS - bootstrap-admin created the first admin
+[caching@real] PASS - RAID entry created through the browser (201) for the 409 probe :: {"status":201}
+[caching@real] PASS - first edit with version 0 succeeds (200) :: {"status":200}
+[caching@real] PASS - browser view: GET /api/auth/mode answered 200 with Cache-Control: no-store :: {"status":200,"cacheControl":"no-store"}
+[caching@real] PASS - browser view: GET /api/raid (no session) answered 401 with Cache-Control: no-store :: {"status":401,"cacheControl":"no-store"}
+[caching@real] PASS - browser view: POST /api/raid (employee) answered 403 with Cache-Control: no-store :: {"status":403,"cacheControl":"no-store"}
+[caching@real] PASS - browser view: DELETE /api/raid/:id (unknown) answered 404 with Cache-Control: no-store :: {"status":404,"cacheControl":"no-store"}
+[caching@real] PASS - browser view: POST /api/raid (stale version) answered 409 with Cache-Control: no-store :: {"status":409,"cacheControl":"no-store"}
+[caching@real] PASS - the model-cache probe entry is seeded :: {"keys":["transformers-cache"],"has":true}
+[caching@real] PASS - the seeded transformers-cache entry survived ten consecutive app page loads :: []
+[caching@real] PASS - the logout navigation landed on /login.html :: /login.html
+[caching@real] PASS - after logout: caches.keys() is empty (the model cache is cleared on purpose) :: []
+[caching@real] PASS - after logout: sessionStorage is empty :: 0
+[caching@real] PASS - after logout: localStorage holds only the language key and the legacy-cleanup marker (value "1") :: {"local":["employeeLanguage","ma.legacyCleanup.v1"],"marker":"1"}
+[caching@real] PASS - after logout: the language preference itself survived :: de
+[caching@real] PASS - after logout: no service-worker registration remains :: 0
+[caching@real] PASS - the logout response carried Clear-Site-Data: "cache", "storage" :: "cache", "storage"
+[caching@real] PASS - the session is really revoked (the old cookie now resolves to no user) :: {"status":200,"user":null}
+[caching@real] PASS - the shared IL fixture session is untouched by the sign-out (later scenarios still need it) :: {"status":200}
+[caching@real] PASS - GET /api/admin/csp-violations is empty after the caching walk :: {"count":0,"tuples":[]}
+[caching@real] PASS - no in-page securitypolicyviolation on the logout page :: []
+caching@real statuses=200,401,403,404,409 pageLoads=10 violations=0
+[sessionEnd@real] PASS - seeded: the browser session and a second device session are both live
+[sessionEnd@real] PASS - the account menu lists both sessions, one marked "This device", each with an End-session button :: [{"current":false,"hasEnd":true},{"current":true,"hasEnd":true}]
+[sessionEnd@real] PASS - ending ANOTHER session: the DELETE answered 200 without Clear-Site-Data :: [{"status":200,"csd":null}]
+[sessionEnd@real] PASS - ending ANOTHER session: this browser keeps its localStorage keys :: ["active_demo_role","employeeLanguage","ma.legacyCleanup.v1","ma_auth_role_verified","pmo_tasks_state","welcome_kit_orders"]
+[sessionEnd@real] PASS - ending ANOTHER session: sessionStorage and Cache Storage are untouched :: {"session":1,"caches":["transformers-cache"]}
+[sessionEnd@real] PASS - ending ANOTHER session: the page did not navigate away and the list reloaded to one row :: /dashboard.html
+[sessionEnd@real] PASS - the other device is signed out; this browser session is still live
+[sessionEnd@real] PASS - ending the CURRENT session lands on /login.html :: /login.html
+[sessionEnd@real] PASS - ending the CURRENT session: the DELETE answered 200 with Clear-Site-Data: "cache", "storage" :: [{"status":200,"csd":"\"cache\", \"storage\""}]
+[sessionEnd@real] PASS - ending the CURRENT session: localStorage holds only the language key (value kept) and the legacy-cleanup marker (value "1") :: {"local":["employeeLanguage","ma.legacyCleanup.v1"],"lang":"de","marker":"1"}
+[sessionEnd@real] PASS - ending the CURRENT session: sessionStorage is empty :: 0
+[sessionEnd@real] PASS - ending the CURRENT session: Cache Storage is empty :: []
+[sessionEnd@real] PASS - the ended session is revoked server-side; the other device keeps its own session
+[sessionEnd@real] PASS - GET /api/admin/csp-violations is empty after the session-end walk :: {"count":0,"tuples":[]}
+[sessionEnd@real] PASS - no in-page securitypolicyviolation on the account-menu walk :: []
+sessionEnd@real (csp-mode=enforce) other=1 current=1
+
+=== lane dev: caching, sessionEnd ===
+[lane:dev] PASS - server booted (CSP_MODE=enforce), /api/auth/mode answers :: {"mode":"dev","demoOpen":false,"accountsWritable":true}
+[caching@dev] PASS - RAID entry created through the browser (201) for the 409 probe :: {"status":201}
+[caching@dev] PASS - first edit with version 0 succeeds (200) :: {"status":200}
+[caching@dev] PASS - browser view: GET /api/auth/mode answered 200 with Cache-Control: no-store :: {"status":200,"cacheControl":"no-store"}
+[caching@dev] PASS - browser view: GET /api/raid (no session) answered 401 with Cache-Control: no-store :: {"status":401,"cacheControl":"no-store"}
+[caching@dev] PASS - browser view: POST /api/raid (employee) answered 403 with Cache-Control: no-store :: {"status":403,"cacheControl":"no-store"}
+[caching@dev] PASS - browser view: DELETE /api/raid/:id (unknown) answered 404 with Cache-Control: no-store :: {"status":404,"cacheControl":"no-store"}
+[caching@dev] PASS - browser view: POST /api/raid (stale version) answered 409 with Cache-Control: no-store :: {"status":409,"cacheControl":"no-store"}
+[caching@dev] PASS - the model-cache probe entry is seeded :: {"keys":["transformers-cache"],"has":true}
+[caching@dev] PASS - the seeded transformers-cache entry survived ten consecutive app page loads :: []
+[caching@dev] PASS - the logout navigation landed on /login.html :: /login.html
+[caching@dev] PASS - after logout: caches.keys() is empty (the model cache is cleared on purpose) :: []
+[caching@dev] PASS - after logout: sessionStorage is empty :: 0
+[caching@dev] PASS - after logout: localStorage holds only the language key and the legacy-cleanup marker (value "1") :: {"local":["employeeLanguage","ma.legacyCleanup.v1"],"marker":"1"}
+[caching@dev] PASS - after logout: the language preference itself survived :: de
+[caching@dev] PASS - after logout: no service-worker registration remains :: 0
+[caching@dev] PASS - the logout response carried Clear-Site-Data: "cache", "storage" :: "cache", "storage"
+[caching@dev] PASS - the session is really revoked (the old cookie now resolves to no user) :: {"status":200,"user":null}
+[caching@dev] PASS - the shared IL fixture session is untouched by the sign-out (later scenarios still need it) :: {"status":200}
+[caching@dev] PASS - GET /api/admin/csp-violations is empty after the caching walk :: {"count":0,"tuples":[]}
+[caching@dev] PASS - no in-page securitypolicyviolation on the logout page :: []
+caching@dev statuses=200,401,403,404,409 pageLoads=10 violations=0
+[sessionEnd@dev] PASS - seeded: the browser session and a second device session are both live
+[sessionEnd@dev] PASS - the account menu lists both sessions, one marked "This device", each with an End-session button :: [{"current":false,"hasEnd":true},{"current":true,"hasEnd":true}]
+[sessionEnd@dev] PASS - ending ANOTHER session: the DELETE answered 200 without Clear-Site-Data :: [{"status":200,"csd":null}]
+[sessionEnd@dev] PASS - ending ANOTHER session: this browser keeps its localStorage keys :: ["active_demo_role","employeeLanguage","ma.legacyCleanup.v1","ma_auth_role_verified","pmo_tasks_state","welcome_kit_orders"]
+[sessionEnd@dev] PASS - ending ANOTHER session: sessionStorage and Cache Storage are untouched :: {"session":1,"caches":["transformers-cache"]}
+[sessionEnd@dev] PASS - ending ANOTHER session: the page did not navigate away and the list reloaded to one row :: /dashboard.html
+[sessionEnd@dev] PASS - the other device is signed out; this browser session is still live
+[sessionEnd@dev] PASS - ending the CURRENT session lands on /login.html :: /login.html
+[sessionEnd@dev] PASS - ending the CURRENT session: the DELETE answered 200 with Clear-Site-Data: "cache", "storage" :: [{"status":200,"csd":"\"cache\", \"storage\""}]
+[sessionEnd@dev] PASS - ending the CURRENT session: localStorage holds only the language key (value kept) and the legacy-cleanup marker (value "1") :: {"local":["employeeLanguage","ma.legacyCleanup.v1"],"lang":"de","marker":"1"}
+[sessionEnd@dev] PASS - ending the CURRENT session: sessionStorage is empty :: 0
+[sessionEnd@dev] PASS - ending the CURRENT session: Cache Storage is empty :: []
+[sessionEnd@dev] PASS - the ended session is revoked server-side; the other device keeps its own session
+[sessionEnd@dev] PASS - GET /api/admin/csp-violations is empty after the session-end walk :: {"count":0,"tuples":[]}
+[sessionEnd@dev] PASS - no in-page securitypolicyviolation on the account-menu walk :: []
+sessionEnd@dev (csp-mode=enforce) other=1 current=1
+[data-integrity] PASS - committed data/demo.db and data/control.db (+ -wal) sha256 unchanged :: 4 value(s) identical
+[data-integrity] PASS - `git status --porcelain -- data public/sent_emails` unchanged :: clean
+
+75 PASS, 0 FAIL.
+EXIT=0
