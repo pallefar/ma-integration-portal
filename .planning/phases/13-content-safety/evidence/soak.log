@@ -1,0 +1,40 @@
+
+> te-ma-integration-portal@3.0.0-rc.1 soak
+> node scripts/soak.js
+
+soak: resolved config — processes=3 durationMs=120000 writeIntervalMs=100
+soak: created deal deal_mv4qvirj323d4b2f in scratch dir /var/folders/s_/3642ztyn7nl59h4nd0l8scgw0000gp/T/gsd-soak-FnOuFH
+[server 0:4222] RAG Initialization Complete: Loaded and indexed 3 high-fidelity integration playbook snippets (including 0 custom trained chunks).
+[server 1:4223] RAG Initialization Complete: Loaded and indexed 3 high-fidelity integration playbook snippets (including 0 custom trained chunks).
+[server 2:4224] RAG Initialization Complete: Loaded and indexed 3 high-fidelity integration playbook snippets (including 0 custom trained chunks).
+[server 0:4222] [security] CSP_MODE=enforce (strict script-src ENFORCED)
+[server 1:4223] [security] CSP_MODE=enforce (strict script-src ENFORCED)
+[server 2:4224] [security] CSP_MODE=enforce (strict script-src ENFORCED)
+[server 0:4222] [migrate] deal/002 resanitize-html demo.db: 0 value(s) changed in 0 row(s)
+[server 0:4222] [readiness] deal sweep: 1 opened, 0 not ready, 2 ms
+[server 0:4222] TE Connectivity M&A Portal server running on port 4222 (http://localhost:4222)
+[server 1:4223] [readiness] deal sweep: 1 opened, 0 not ready, 2 ms
+[server 2:4224] [readiness] deal sweep: 1 opened, 0 not ready, 2 ms
+[server 1:4223] TE Connectivity M&A Portal server running on port 4223 (http://localhost:4223)
+[server 2:4224] TE Connectivity M&A Portal server running on port 4224 (http://localhost:4224)
+soak: all 3 server processes ready
+soak: created shared conflict-probe RAID entry raid_mv4qvj1j12229ddb at baseline version 1
+soak: driving load for ~120s across 3 processes...
+[server 0:4222] SIGTERM received — shutting down gracefully...
+[server 1:4223] SIGTERM received — shutting down gracefully...
+[server 2:4224] SIGTERM received — shutting down gracefully...
+soak: load phase complete — acknowledged=10389 refused=0 unexpected=0 | conflict-lane: acknowledged=990 conflict409=2075 refused503=0
+soak: D-15 verdict —
+  [PASS] no unexpected outcomes (not a 2xx, not a clean 503): none
+  [PASS] every acknowledged write present in the final database and exact: acknowledged=10389 missing=0 mismatched=0
+  [PASS] no cleanly-refused write left anything committed (CR-01 fix: committed-but-unaudited is now a genuine violation, not an accepted trade-off): refused=0 committedButUnaudited(genuine violation post-CR-01)=0 committedAndAudited(genuine violation)=0
+  [PASS] PRAGMA integrity_check ok on every touched file: deal=ok, control=ok, audit=ok
+  [PASS] audit trail matches acknowledged writes one-to-one (both directions): acknowledged=10389 auditRows=10389 missingFromAudit=0 duplicateInAudit=0 extraInAudit=0
+  [PASS] cleanly-refused count reported (bounded 503s are a pass, not a failure): refused=0/10389 (0.0%)
+  [PASS] conflict-probe RAID record version reconciles exactly with the number of acknowledged conflict-lane writes (no lost/duplicated commit): initialVersion=1 conflictAcknowledged=990 expectedFinalVersion=991 actualFinalVersion=991
+  [PASS] conflict-probe RAID record's final content matches the acknowledged write that reported the highest resulting version: expectedNotes=soak-conflict-w0-989 actualNotes=soak-conflict-w0-989
+  [PASS] 409 (conflict) outcome reconciles with the audit trail by membership — nothing acknowledged is missing, nothing conflicted ever committed (T-09-34): conflictAcknowledged=990 conflict409=2075 conflictRefused503=0 auditUpdateRows=991 missingFromAuditTrail=0 leakedConflictedIntoAudit=0
+  [PASS] conflict (409) outcome count reported alongside the bounded-503 count: conflict409=2075 conflictRefused503=0 conflictAcknowledged=990
+  [PASS] audit partition hash chain verifies after multi-process appends: rows=11381 head=3bc8edb21eb4...
+soak: PASS — acknowledged-write invariant held under sustained real load.
+EXIT=0

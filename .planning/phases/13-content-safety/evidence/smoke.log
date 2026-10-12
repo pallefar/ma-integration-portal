@@ -1,0 +1,63 @@
+
+> te-ma-integration-portal@3.0.0-rc.1 smoke
+> node scripts/smoke/run.js
+
+tools: playwright 1.63.0 (<host-local>/node_modules/playwright, via PLAYWRIGHT_PATH); axe-core 4.13.0 (<host-local>/node_modules/axe-core, via AXE_CORE_PATH)
+isolated real-deal server up (temp MA_DATA_DIR, MA_MODE=real)
+
+page           width  axe critical  axe serious  page errors  failed req  landmarks
+-------------  -----  ------------  -----------  -----------  ----------  ---------
+login          1440   0             1            0            0           ok       
+login          390    0             1            0            0           ok       
+dashboard      1440   2             3            0            0           ok       
+dashboard      390    2             2            0            0           ok       
+execution      1440   2             2            0            0           ok       
+execution      390    2             2            0            0           ok       
+due-diligence  1440   1             2            0            0           ok       
+due-diligence  390    1             2            0            0           ok       
+org            1440   1             2            0            0           ok       
+org            390    1             2            0            0           ok       
+admin-users    1440   1             2            0            0           ok       
+admin-users    390    1             2            0            0           ok       
+
+  [login@1440] axe serious: color-contrast (3 nodes)
+  [login@390] axe serious: color-contrast (3 nodes)
+  [dashboard@1440] axe serious: color-contrast (5 nodes)
+  [dashboard@1440] axe serious: label-title-only (1 node)
+  [dashboard@1440] axe critical: label (1 node)
+  [dashboard@1440] axe serious: link-in-text-block (1 node)
+  [dashboard@1440] axe critical: select-name (2 nodes)
+  [dashboard@390] axe serious: color-contrast (4 nodes)
+  [dashboard@390] axe serious: label-title-only (1 node)
+  [dashboard@390] axe critical: label (1 node)
+  [dashboard@390] axe critical: select-name (2 nodes)
+  [execution@1440] axe serious: color-contrast (19 nodes)
+  [execution@1440] axe serious: label-title-only (1 node)
+  [execution@1440] axe critical: label (1 node)
+  [execution@1440] axe critical: select-name (3 nodes)
+  [execution@390] axe serious: color-contrast (18 nodes)
+  [execution@390] axe serious: label-title-only (1 node)
+  [execution@390] axe critical: label (1 node)
+  [execution@390] axe critical: select-name (3 nodes)
+  [due-diligence@1440] axe serious: color-contrast (53 nodes)
+  [due-diligence@1440] axe serious: label-title-only (1 node)
+  [due-diligence@1440] axe critical: select-name (1 node)
+  [due-diligence@390] axe serious: color-contrast (52 nodes)
+  [due-diligence@390] axe serious: label-title-only (1 node)
+  [due-diligence@390] axe critical: select-name (1 node)
+  [org@1440] axe serious: color-contrast (12 nodes)
+  [org@1440] axe serious: label-title-only (1 node)
+  [org@1440] axe critical: select-name (5 nodes)
+  [org@390] axe serious: color-contrast (11 nodes)
+  [org@390] axe serious: label-title-only (1 node)
+  [org@390] axe critical: select-name (5 nodes)
+  [admin-users@1440] axe serious: color-contrast (21 nodes)
+  [admin-users@1440] axe serious: label-title-only (1 node)
+  [admin-users@1440] axe critical: select-name (1 node)
+  [admin-users@390] axe serious: color-contrast (20 nodes)
+  [admin-users@390] axe serious: label-title-only (1 node)
+  [admin-users@390] axe critical: select-name (1 node)
+
+12 page x width visit(s); 0 with errors; axe critical+serious total 37 (informational).
+isolation: committed data/*.db sha256 unchanged; git status data/ + public/sent_emails/ unchanged.
+EXIT=0

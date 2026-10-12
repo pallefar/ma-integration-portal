@@ -1,0 +1,216 @@
+# plan 13-14 gate wrapper: runs=20 --no-soak; sentinels created at: audit.db, runtime.db
+# started 2026-10-12T04:10:11.191Z
+# BEFORE (sha256 size) of the guarded data files:
+#   audit.db: e5827b6b8dada4bbe5b9237750f336e1a20a80f8ca446cf32561b2520c04b767 8192 B
+#   audit.db-wal: absent
+#   audit.db-shm: absent
+#   runtime.db: e5827b6b8dada4bbe5b9237750f336e1a20a80f8ca446cf32561b2520c04b767 8192 B
+#   runtime.db-wal: absent
+#   runtime.db-shm: absent
+#   demo.db: 26a2e5a54a57609865828c4b001b3dc3877f777a9b4fa82d9be44f7008c7db4c 1310720 B
+#   demo.db-wal: absent
+#   demo.db-shm: absent
+#   control.db: e83f049e9f018d84e363031a9b1c29613e0ad682d6585b6cee13f783c4854a72 36864 B
+#   control.db-wal: absent
+#   control.db-shm: absent
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 33707.978875
+run 1/20: pass=1727 fail=0 (33779 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 33835.947667
+run 2/20: pass=1727 fail=0 (33914 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 33916.5465
+run 3/20: pass=1727 fail=0 (33987 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 33876.470875
+run 4/20: pass=1727 fail=0 (33948 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 33677.724167
+run 5/20: pass=1727 fail=0 (33752 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 31290.376
+run 6/20: pass=1727 fail=0 (31363 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 31606.190375
+run 7/20: pass=1727 fail=0 (31678 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 32017.701292
+run 8/20: pass=1727 fail=0 (32083 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 32109.155667
+run 9/20: pass=1727 fail=0 (32179 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 33046.538542
+run 10/20: pass=1727 fail=0 (33121 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 33000.049709
+run 11/20: pass=1727 fail=0 (33073 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 32284.935708
+run 12/20: pass=1727 fail=0 (32355 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 31758.979542
+run 13/20: pass=1727 fail=0 (31829 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 31846.672125
+run 14/20: pass=1727 fail=0 (31917 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 31822.028333
+run 15/20: pass=1727 fail=0 (31895 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 32037.464042
+run 16/20: pass=1727 fail=0 (32107 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 31845.371542
+run 17/20: pass=1727 fail=0 (31916 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 32800.234167
+run 18/20: pass=1727 fail=0 (32870 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 32777.105875
+run 19/20: pass=1727 fail=0 (32853 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 33228.125583
+run 20/20: pass=1727 fail=0 (33300 ms)
+soak smoke: skipped (--no-soak)
+# AFTER (sha256 size):
+#   audit.db: e5827b6b8dada4bbe5b9237750f336e1a20a80f8ca446cf32561b2520c04b767 8192 B  [identical]
+#   audit.db-wal: absent  [identical]
+#   audit.db-shm: absent  [volatile wal-index, ignored]
+#   runtime.db: e5827b6b8dada4bbe5b9237750f336e1a20a80f8ca446cf32561b2520c04b767 8192 B  [identical]
+#   runtime.db-wal: absent  [identical]
+#   runtime.db-shm: absent  [volatile wal-index, ignored]
+#   demo.db: 26a2e5a54a57609865828c4b001b3dc3877f777a9b4fa82d9be44f7008c7db4c 1310720 B  [identical]
+#   demo.db-wal: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 B  [identical]
+#   demo.db-shm: fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb 32768 B  [volatile wal-index, ignored]
+#   control.db: e83f049e9f018d84e363031a9b1c29613e0ad682d6585b6cee13f783c4854a72 36864 B  [identical]
+#   control.db-wal: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 B  [identical]
+#   control.db-shm: fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb 32768 B  [volatile wal-index, ignored]
+# note: control.db file mode 644 -> 600 (chmodPrivateFile under the suite opt-in; bytes identical); restoring 644
+# note: demo.db file mode 644 -> 600 (chmodPrivateFile under the suite opt-in; bytes identical); restoring 644
+# git status --porcelain -- data: (empty)
+# isolation: PASS data/audit.db*, data/runtime.db*, data/demo.db*, data/control.db* byte-identical before/after
+# finished 2026-10-12T04:21:05.202Z
+GATE PASS runs=20
+EXIT=0

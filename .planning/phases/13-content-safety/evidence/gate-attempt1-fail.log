@@ -1,0 +1,91 @@
+# plan 13-14 gate wrapper: runs=20 --no-soak; sentinels created at: audit.db, runtime.db
+# started 2026-10-12T04:06:02.898Z
+# BEFORE (sha256 size) of the guarded data files:
+#   audit.db: e5827b6b8dada4bbe5b9237750f336e1a20a80f8ca446cf32561b2520c04b767 8192 B
+#   audit.db-wal: absent
+#   audit.db-shm: absent
+#   runtime.db: e5827b6b8dada4bbe5b9237750f336e1a20a80f8ca446cf32561b2520c04b767 8192 B
+#   runtime.db-wal: absent
+#   runtime.db-shm: absent
+#   demo.db: 26a2e5a54a57609865828c4b001b3dc3877f777a9b4fa82d9be44f7008c7db4c 1310720 B
+#   demo.db-wal: absent
+#   demo.db-shm: absent
+#   control.db: e83f049e9f018d84e363031a9b1c29613e0ad682d6585b6cee13f783c4854a72 36864 B
+#   control.db-wal: absent
+#   control.db-shm: absent
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 34758.598459
+run 1/20: pass=1727 fail=0 (34827 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 34143.295208
+run 2/20: pass=1727 fail=0 (34214 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 34025.5245
+run 3/20: pass=1727 fail=0 (34096 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 31924.095541
+run 4/20: pass=1727 fail=0 (31997 ms)
+# tests 1728
+# suites 0
+# pass 1727
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 31998.867708
+run 5/20: pass=1727 fail=0 (32077 ms)
+not ok 1425 - soak harness: a real 2-process smoke run passes every D-15 check (exit 0)
+# tests 1728
+# suites 0
+# pass 1726
+# fail 1
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 39846.409208
+run 6/20: pass=1726 fail=1 (39919 ms)
+test-gate: run 6 not green: exit code 1, fail=1
+# AFTER (sha256 size):
+#   audit.db: e5827b6b8dada4bbe5b9237750f336e1a20a80f8ca446cf32561b2520c04b767 8192 B  [identical]
+#   audit.db-wal: absent  [identical]
+#   audit.db-shm: absent  [identical]
+#   runtime.db: e5827b6b8dada4bbe5b9237750f336e1a20a80f8ca446cf32561b2520c04b767 8192 B  [identical]
+#   runtime.db-wal: absent  [identical]
+#   runtime.db-shm: absent  [identical]
+#   demo.db: 26a2e5a54a57609865828c4b001b3dc3877f777a9b4fa82d9be44f7008c7db4c 1310720 B  [identical]
+#   demo.db-wal: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 B  [CHANGED from absent]
+#   demo.db-shm: fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb 32768 B  [CHANGED from absent]
+#   control.db: e83f049e9f018d84e363031a9b1c29613e0ad682d6585b6cee13f783c4854a72 36864 B  [identical]
+#   control.db-wal: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 B  [CHANGED from absent]
+#   control.db-shm: fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb 32768 B  [CHANGED from absent]
+# note: control.db file mode 644 -> 600 (chmodPrivateFile under the suite opt-in; bytes identical); restoring 644
+# note: demo.db file mode 644 -> 600 (chmodPrivateFile under the suite opt-in; bytes identical); restoring 644
+# git status --porcelain -- data: (empty)
+# isolation: FAIL guarded data files changed
+# finished 2026-10-12T04:09:30.118Z
+GATE FAIL at run 6
+EXIT=1
