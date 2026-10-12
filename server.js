@@ -733,7 +733,7 @@ function pathMatchesPrefix(path, prefix) {
 }
 
 const ROLE_WRITE_POLICY = [
-  { prefix: '/api/admin', roles: ['admin'] }, // migrate-db, download-zip, revoke-sessions — ALL methods (see CR-02 gate below)
+  { prefix: '/api/admin', roles: ['admin'] }, // migrate-db, revoke-sessions, egress, audit — ALL methods (see CR-02 gate below)
 
   // [security] D-11-02 / AUTHZ-02 (Phase 11; R1-05, R1-16, R3 F-1): the
   // instance CONFIGURATION and CONTENT surface is admin-only. These routes
@@ -1052,17 +1052,31 @@ const gatePolicy = {
   },
 };
 
-// [security] SAFE-06 / D-13-05 (plan 13-02, PD-15): the "AI training" PDF upload
-// (POST /api/rag/upload) exists only in dev/demo. In real-deal mode the route is
-// answered 404 for EVERY caller - unauthenticated included - BEFORE the /api
-// gate, because an unmounted route would be answered 403 by that gate for an
-// authenticated non-admin (a different, route-revealing status). Matched on
-// every canonical spelling of the path (lib/requestPath.js), so `/api//rag/upload`
-// style spellings cannot slip past.
+// [security] SAFE-06 / D-13-05 (plan 13-02, PD-15) + SAFE-08 / D-14-08 (plan
+// 14-07, PD-19/PD-20): the routes that must not exist, in ONE table. A row is
+// answered 404 `{ error: 'Not found' }` for EVERY caller - unauthenticated
+// included - BEFORE the /api gate, because an unmounted route would otherwise be
+// answered 401/403 by that gate (a different, route-revealing status). Matched
+// on every canonical spelling of the path (lib/requestPath.js), so
+// `/api//rag/upload` style spellings cannot slip past.
+//   realOnly: true  - the route still works in dev/demo and is simply not
+//                     mounted in real-deal mode (the "AI training" PDF upload).
+//   realOnly: false - the route was REMOVED in every mode and the row is its
+//                     tombstone. `/api/admin/download-zip` shelled out to an
+//                     archiver over the whole checkout (gigabytes, ~100 s on the
+//                     event loop, gitignored local files included). Deleting the
+//                     handler alone would leave an anonymous caller 401 and a
+//                     non-admin 403 from the gate's admin-prefix rule, so the
+//                     tombstone keeps the answer a uniform 404 and keeps probes
+//                     of the old URL out of the denial audit.
+const UNMOUNTED_API_ROUTES = [
+  { path: '/api/rag/upload', realOnly: true },
+  { path: '/api/admin/download-zip', realOnly: false },
+];
 app.use((req, res, next) => {
-  if (!dbFiles.IS_REAL_MODE) return next();
   const r = pathForms(req.path);
-  if (r.ok && r.forms.some((f) => f === '/api/rag/upload')) {
+  if (r.ok && UNMOUNTED_API_ROUTES.some((u) => (!u.realOnly || dbFiles.IS_REAL_MODE) && r.forms.includes(u.path))) {
+    res.set('Cache-Control', 'no-store');
     return res.status(404).json({ error: 'Not found' });
   }
   next();
@@ -2758,35 +2772,6 @@ function settingsResponseFor(req, s) {
 }
 
 // REST API Endpoints
-
-// GET Portable Application Package Download (Dynamic ZIP creation)
-app.get('/api/admin/download-zip', (req, res) => {
-  try {
-    const { execSync } = require('child_process');
-    // Build the archive in the OS temp dir — NOT under public/, which express.static
-    // would otherwise serve at /ma-app.zip to anyone. Exclude everything holding data
-    // or secrets (db.json = API key + all records; .env; sent_emails). The downloaded
-    // package boots with a fresh database. The temp file is deleted after sending.
-    const zipPath = path.join(os.tmpdir(), `ma-app-${Date.now()}.zip`);
-    // [security] the flat "data/*.db" pattern above does NOT recurse into the
-    // nested data/deals/ directory (Phase 3, D-07/T-03-01) — real-deal
-    // databases, the live session store and the audit trail each need their
-    // own explicit exclusion entry or they would ship inside this export.
-    // [security] D-10-01 (Phase 10): the real-deal-mode data directory
-    // (MA_MODE=real default, gitignored) holds MNPI — accounts, deal
-    // databases, sessions, the audit trail — and is likewise excluded.
-    execSync(`zip -r "${zipPath}" . -x "node_modules/*" ".git/*" ".gemini/*" "public/ma-app.zip" "ma-portal.zip" "looxmaxing/*" ".playwright-mcp/*" ".DS_Store" "*/.DS_Store" "db.json" "db.json.tmp" "db.json.bak" "data/*.db" "data/*.db-wal" "data/*.db-shm" "data/*.db.bak" "data/runtime.db*" "data/audit.db*" "data/audit/*" "data/deals/*" "data/real/*" ".env" ".env.*" "public/sent_emails/*" "sent_emails/*"`, { cwd: __dirname });
-
-    res.download(zipPath, 'te-ma-integration-portal.zip', (err) => {
-      if (err) console.error('Error sending zip file to browser:', err);
-      fs.unlink(zipPath, () => {}); // clean up the temp archive regardless
-    });
-  } catch (error) {
-    console.error('Error generating zip archive dynamically:', error);
-    res.status(500).json({ error: 'Failed to compile and zip the application package. Please ensure zip utility is available.' });
-  }
-});
-
 
 // GET RAG Search of Playbook Snippets
 app.get('/api/rag/search', (req, res) => {
