@@ -370,13 +370,16 @@ function fullPost({ type, bytes, chunked = false, ip }) {
 }
 
 test('WR-A01: a 5 MB report-typed body is 413 from the route\'s 4 KB parser, and the app-wide 50 MB parsers never consumed it (spy)', async () => {
-  // A spy spliced in right AFTER the app-wide urlencoded parser records whether
-  // either app-wide parser consumed a /api/csp-report body (`req._body`).
+  // A spy spliced in right AFTER the app-wide JSON parser records whether the
+  // app-wide parser consumed a /api/csp-report body (`req._body`). D-14-07
+  // (14-06): the urlencoded parser layer no longer exists, so the spy follows the
+  // jsonParser layer, which is now the only app-wide body parser.
   // body-parser 1.x dumps (reads and discards, never buffers) the rest of a
   // refused body before answering, so a 413 is not an early answer — the proof
   // here is that only the route's 4 KB parser ever buffered it.
   const stack = app._router.stack;
-  const urlIdx = stack.findIndex((l) => l && l.name === 'urlencodedParser');
+  assert.ok(!stack.some((l) => l && l.name === 'urlencodedParser'), 'the urlencoded layer is gone');
+  const urlIdx = stack.findIndex((l) => l && l.name === 'jsonParser');
   assert.ok(urlIdx > 0);
   const seen = [];
   app.use(function wrA01Spy(req, res, next) {

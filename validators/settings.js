@@ -12,7 +12,7 @@ const { registerSchema, EmptyBodySchema, urlField } = require('./index');
 
 const NAME_MAX = 300;
 const TEXT_MAX = 4000;
-const LARGE_BLOB_MAX = 70000000; // base64 payload text — bounded, not unbounded (D-13); the app-wide express.json 50mb limit is the practical ceiling
+const LARGE_BLOB_MAX = 70000000; // base64 payload text — bounded, not unbounded (D-13); the practical ceiling is the 16 MiB large-body parser of the three upload routes (D-14-07), every other /api body is cut at 2 MiB
 
 // ---------------------------------------------------------------------------
 // POST /api/auth/change-password — the handler's own inline check
@@ -214,10 +214,11 @@ registerSchema('DELETE', '/api/projects/:id', EmptyBodySchema);
 // ---------------------------------------------------------------------------
 // POST /api/rag/upload — metadata + the declared PDF payload (base64 text).
 // Per the plan's own instruction: validate the metadata fields and the
-// declared size/type, not the binary content itself — the existing 50mb
-// express.json limit remains the practical ceiling; LARGE_BLOB_MAX exists so
-// this string field is not literally unbounded (D-13), matching the
-// app-wide size budget rather than re-deriving a tighter one.
+// declared size/type, not the binary content itself — the practical ceiling is
+// the 16 MiB large-body parser the consolidated /api gate runs for this route
+// only after authorization (D-14-07; 10 MiB decoded = 13,981,016 B base64);
+// LARGE_BLOB_MAX exists so this string field is not literally unbounded (D-13)
+// and is deliberately left unchanged.
 // ---------------------------------------------------------------------------
 const RagUploadSchema = z.object({
   fileName: z.string().trim().min(1, 'fileName is required.').max(300),

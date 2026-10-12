@@ -360,26 +360,84 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.use(express.json({
-  limit: '50mb',
-  type: (req) => !isCspReportPath(req) && Boolean(req.is('application/json')),
-}));
-app.use(express.urlencoded({
-  limit: '50mb',
-  extended: true,
-  type: (req) => !isCspReportPath(req) && Boolean(req.is('application/x-www-form-urlencoded')),
-}));
-// VAL-01: a malformed JSON body (including a bare top-level `null`, which
-// body-parser's strict mode rejects as invalid JSON — only object/array are
-// valid top-level JSON in strict mode) must 400, never fall through to the
-// generic 500 error handler at the bottom of this file. This keeps "a null
-// body" behaviourally identical to "an empty/missing body" for every write
-// route, matching the write-validation pipeline's own contract that a
-// malformed request never crashes.
-app.use((err, req, res, next) => {
-  if (err && err.type === 'entity.parse.failed') {
-    return res.status(400).json({ error: 'Malformed JSON in request body.' });
+// [security] SAFE-05 / D-14-07 (R1-23): the default request-body limit is 2 MiB, on
+// `/api` requests only (this app has no non-/api body route). It was 50 MB on every
+// path, parsed BEFORE authentication, and an oversize body ended as a generic 500
+// with a stack line. The number is measured, not guessed: the largest legitimate
+// non-upload body is the Translations "Save all" POST (public/js/admin.js
+// loadTranslationsAdmin: 1,076 keys x 4 languages = 310,234 B); 4 x 310,234 =
+// 1,240,936 B, so 2 MiB (2,097,152 B) keeps >= 4x headroom. The org paste import
+// is capped at 500 rows (<= 167,918 B). test/body-limits.test.js recomputes the
+// Save-all size from a copy of the committed demo.db on every run.
+// `express.urlencoded` is gone: no form post exists in this app, and a parser that
+// accepted cross-site form posts (the CSRF shape) had no caller.
+// The three upload routes below are the ONLY large-body routes (16 MiB, decided by
+// the one predicate isLargeBodyRoute over every canonical spelling) and are parsed
+// by the consolidated /api gate AFTER session, must-change, deal bind, demo-only
+// and role checks — never here, so an anonymous or under-privileged caller can
+// never make the server buffer more than the 2 MiB default.
+// The upload routes whose bodies carry a base64 file: 10 MiB decoded =
+// 13,981,016 B base64 + the JSON envelope < 16 MiB. Keep this list, the
+// `app.LARGE_BODY_ROUTES` pin and the three `express.json(` call sites in step.
+const LARGE_BODY_ROUTES = Object.freeze(['/api/media', '/api/slides/upload', '/api/rag/upload']);
+/** True when `method` is POST and ANY canonical spelling (lib/requestPath.js forms) names a large-body route. */
+function isLargeBodyRoute(forms, method) {
+  return method === 'POST' && Array.isArray(forms) && forms.some((f) => LARGE_BODY_ROUTES.includes(f));
+}
+/** body-parser error -> { status, body } for the fixed refusals; null falls through to the existing handlers. */
+function bodyParserFailure(err) {
+  const type = err && err.type;
+  if (type === 'entity.too.large') {
+    return { status: 413, body: { error: 'This request is too large.', code: 'body-too-large' } };
   }
+  // VAL-01: a malformed JSON body (including a bare top-level `null`, which
+  // body-parser's strict mode rejects as invalid JSON — only object/array are
+  // valid top-level JSON in strict mode) must 400, never fall through to the
+  // generic 500 error handler at the bottom of this file.
+  if (type === 'entity.parse.failed') {
+    return { status: 400, body: { error: 'Malformed JSON in request body.' } };
+  }
+  if (type === 'charset.unsupported' || type === 'encoding.unsupported') {
+    return { status: 415, body: { error: 'Unsupported request body encoding.', code: 'body-encoding-unsupported' } };
+  }
+  return null;
+}
+app.use(express.json({
+  limit: '2mb',
+  type: (req) => {
+    if (isCspReportPath(req) || !req.is('application/json')) return false;
+    const shape = pathForms(req.path);
+    // A large-body route is skipped here ONLY to defer its parse to the gate's
+    // stricter post-auth path below; skipping never widens what is read pre-auth.
+    return shape.ok && (shape.canonical === '/api' || shape.canonical.startsWith('/api/'))
+      && !isLargeBodyRoute(shape.forms, req.method);
+  },
+}));
+// The 16 MiB parser for the three allowlisted upload routes. It is NOT mounted:
+// the consolidated /api gate calls it (via parseLargeBody) once the caller is
+// authenticated and authorized. Hung off `app` (never the module.exports tail) so a
+// test can wrap it and so LARGE_BODY_ROUTES has one pinned, observable copy.
+app.LARGE_BODY_ROUTES = LARGE_BODY_ROUTES;
+app.largeBodyParser = express.json({ limit: '16mb' });
+/**
+ * Gate helper: run the large parser for an allowlisted route, else go straight on.
+ * Looked up at call time (`app.largeBodyParser`). A parser error is mapped by the
+ * SAME bodyParserFailure() as the app-wide mapper above (that mapper sits BEFORE
+ * the gate in the stack, so it cannot see an error raised from inside it).
+ */
+function parseLargeBody(req, res, next, proceed) {
+  if (!isLargeBodyRoute(req.gatePathForms, req.method)) return proceed();
+  app.largeBodyParser(req, res, (err) => {
+    if (!err) return proceed();
+    const failure = bodyParserFailure(err);
+    if (failure) return res.status(failure.status).json(failure.body);
+    return next(err);
+  });
+}
+// Parser errors are mapped where they are raised (a fixed body, no stack log).
+app.use((err, req, res, next) => {
+  const failure = bodyParserFailure(err);
+  if (failure) return res.status(failure.status).json(failure.body);
   next(err);
 });
 
@@ -1229,7 +1287,9 @@ app.use('/api', (req, res, next) => {
     // circuit still returns immediately for open-mode reads.
     if (isOpenMode(req)) {
       req.portalUser = null;
-      return validators.validationMiddleware(req, res, next);
+      // [security] D-14-07: an allowlisted upload route is parsed at 16 MiB right
+      // before validation (open mode has no identity to check first).
+      return parseLargeBody(req, res, next, () => validators.validationMiddleware(req, res, next));
     }
 
     if (!req.portalUser) return denyAt(req, res, 401, 'no-session', { error: 'Login required.', authRequired: true });
@@ -1297,6 +1357,16 @@ app.use('/api', (req, res, next) => {
     // request that would be refused on any of those grounds never has its
     // payload parsed at all. validators/index.js#validationMiddleware is a
     // no-op for non-write methods (GET/HEAD/OPTIONS pass straight through).
+    // [security] D-14-07 / SAFE-05: the 16 MiB body of an allowlisted upload route is
+    // read ONLY here — after session, must-change, deal bind, demo-only and role
+    // checks have all passed — so an anonymous or under-privileged caller is refused
+    // before any large buffer is read and can never make the server hold more than
+    // the 2 MiB default. Parse errors are mapped by bodyParserFailure().
+    // (The plain call below stays the last statement of the gate: test/denial-audit
+    // locates the gate body by that exact line.)
+    if (isLargeBodyRoute(req.gatePathForms, req.method)) {
+      return parseLargeBody(req, res, next, () => validators.validationMiddleware(req, res, next));
+    }
     validators.validationMiddleware(req, res, next);
   }, onResolverDenied);
 });
