@@ -272,3 +272,101 @@ test('dev, demo store (unbound admin): demoMode, project create/activate/delete 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---------------------------------------------------------------------------
+// Task 3 - the demo-store reset deletes only the files it owns (R5-08)
+// ---------------------------------------------------------------------------
+
+test('demo-store new-ma deletes only the unreferenced files its pre-reset customCommunications named, inside the demo-lane dir', async () => {
+  const dir = tmpDir('new-ma');
+  const emailsDir = path.join(dir, 'demo-emails');
+  fs.mkdirSync(emailsDir, { recursive: true });
+  // asserted BEFORE the call: the reset must never be pointed at a real tree
+  assert.ok(path.resolve(emailsDir).startsWith(path.resolve(os.tmpdir()) + path.sep), 'MA_DEMO_SENT_EMAILS_DIR is inside os.tmpdir()');
+
+  // The in-process store seeds the TEMP demo.db copy only (never data/).
+  const { seedDevDir } = require('./helpers/egress-server');
+  seedDevDir(dir);
+  const demoDbPath = path.join(dir, 'demo.db');
+  const ipDir = tmpDir('new-ma-inproc');
+  process.env.MA_CONTROL_DB_PATH = path.join(ipDir, 'control.db');
+  process.env.MA_RUNTIME_DB_PATH = path.join(ipDir, 'runtime.db');
+  process.env.MA_DEMO_DB_PATH = path.join(ipDir, 'demo.db');
+  process.env.MA_AUDIT_DB_PATH = path.join(ipDir, 'audit.db');
+  process.env.MA_DEALS_DIR = path.join(ipDir, 'deals');
+  const store = require('../db/store.js');
+  const dbFiles = require('../db/dbFiles.js');
+
+  const repoEmails = path.join(REPO, 'public', 'sent_emails');
+  const repoBefore = fs.readdirSync(repoEmails).sort();
+  const showcaseBytes = fs.readFileSync(path.join(repoEmails, SHOWCASE_EMAIL));
+
+  const files = {
+    [SHOWCASE_EMAIL]: showcaseBytes,                       // referenced by a `communications` record
+    'comm_a.html': Buffer.from('<p>a: the reset created me</p>'),
+    'comm_b.html': Buffer.from('<p>b: a project bundle still points at me</p>'),
+    'comm_c.html': Buffer.from('<p>c: named only as comm_c.html.</p>'),
+    'comm_d.html': Buffer.from('<p>d: named only as COMM_D~1.HTM</p>'),
+    'comm_other.html': Buffer.from('<p>other: named only through a traversal spelling</p>'),
+    'comm_unnamed.html': Buffer.from('<p>nobody names me</p>'),
+  };
+  for (const [name, bytes] of Object.entries(files)) fs.writeFileSync(path.join(emailsDir, name), bytes);
+
+  const rec = (id, htmlEmailPath) => ({ id, timestamp: '2026-01-01T00:00:00.000Z', sender: 'seed', subject: id, htmlEmailPath, status: 'Sent' });
+  const conn = store.getOrOpenConnection(demoDbPath, dbFiles.DEAL_SCHEMA_PATH);
+  store.runWithDb({ conn, kind: 'demo', dealId: null, dbPath: demoDbPath }, () => {
+    const db = store.readDb();
+    db.customCommunications = [
+      rec('comm_a', '/sent_emails/comm_a.html'),
+      rec('comm_b', '/sent_emails/comm_b.html'),
+      rec('comm_showcase', `/sent_emails/${SHOWCASE_EMAIL}`),
+      rec('comm_c', '/sent_emails/comm_c.html.'),
+      rec('comm_d', '/sent_emails/COMM_D~1.HTM'),
+      rec('comm_trav', '/sent_emails/../comm_other.html'),
+    ];
+    db.projects = (db.projects || []).concat([{
+      id: 'proj_hazard', isDemo: false, name: 'Hazard Co', targetCompany: 'Hazard Co',
+      data: { settings: { demoMode: false }, communications: [rec('comm_b_saved', '/sent_emails/comm_b.html')] },
+    }]);
+    store.writeDb(db);
+  });
+  store.closeConnection(demoDbPath);
+
+  const server = await startFilesServer({ dir, mode: 'dev', env: { MA_DEMO_SENT_EMAILS_DIR: emailsDir } });
+  try {
+    const res = await server.request('/api/settings/new-ma', { token: 'admin', method: 'POST', body: {} });
+    assert.strictEqual(res.status, 200, `reset -> 200, got ${res.status} ${res.text.slice(0, 120)}`);
+    assert.strictEqual(res.body.success, true);
+  } finally {
+    await server.stop();
+  }
+
+  try {
+    // only the file the reset itself had created (named, unreferenced) is gone
+    assert.strictEqual(fs.existsSync(path.join(emailsDir, 'comm_a.html')), false, 'comm_a.html (named + unreferenced) is deleted');
+    for (const name of Object.keys(files)) {
+      if (name === 'comm_a.html') continue;
+      assert.ok(fs.existsSync(path.join(emailsDir, name)), `${name} survives`);
+      assert.ok(fs.readFileSync(path.join(emailsDir, name)).equals(files[name]), `${name} is byte-identical`);
+    }
+    assert.deepStrictEqual(fs.readdirSync(emailsDir).sort(), Object.keys(files).filter((n) => n !== 'comm_a.html').sort(), 'nothing else changed in the demo-lane dir');
+
+    // the records: customCommunications is reset, the showcase record and the project bundle are not
+    const after = store.getOrOpenConnection(demoDbPath, dbFiles.DEAL_SCHEMA_PATH);
+    assert.strictEqual(after.prepare('SELECT COUNT(*) AS n FROM customCommunications').get().n, 0, 'customCommunications is empty');
+    assert.strictEqual(after.prepare('SELECT COUNT(*) AS n FROM communications').get().n, 1, 'the showcase communications record is untouched');
+    assert.strictEqual(after.prepare("SELECT COUNT(*) AS n FROM projects WHERE id = 'proj_hazard'").get().n, 1, 'the project bundle is untouched');
+    store.closeConnection(demoDbPath);
+
+    // the repo tree: nothing deleted, the tracked showcase e-mail intact
+    const repoAfter = new Set(fs.readdirSync(repoEmails));
+    for (const name of repoBefore) assert.ok(repoAfter.has(name), `public/sent_emails/${name} still exists`);
+    assert.ok(fs.readFileSync(path.join(repoEmails, SHOWCASE_EMAIL)).equals(showcaseBytes), 'the tracked showcase e-mail is byte-identical');
+    for (const name of Object.keys(files)) {
+      if (name !== SHOWCASE_EMAIL) assert.ok(!repoAfter.has(name), `the test's ${name} never reached the repo's public/sent_emails`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(ipDir, { recursive: true, force: true });
+  }
+});
