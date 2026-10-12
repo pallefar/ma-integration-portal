@@ -1,0 +1,50 @@
+# load-40 --runs 1 --seconds 30 under NODE_OPTIONS=--cpu-prof (Phase 14 tree 23288e0; diagnostic only, not a budget run)
+# harness output:
+11:04  up 6 days,  3:46, 5 users, load averages: 8.95 10.26 11.49
+load-40: 1 runs, each on a FRESH scratch deal + server (the R2 profile shape: 40 RAID seeded, 40 clients x 30 s)
+
+load-40 run 1: deal deal_mv50zfd976af7c3c, 40 RAID seeded, 40 closed-loop clients x 30 s
+run 1: 7451 requests in 30.1 s = 247.5 rps with 40 clients (fresh deal; host load 1/5/15 min 8.9/10.3/11.5 -> 8.6/10.0/11.4 at 2026-10-12T09:04:37.138Z)
+  GET /api/employees           n=  801 p50    96.0 p95   176.6 p99   231.6 ms  codes {"200":801}
+  GET /api/integration-tasks   n= 1094 p50    94.3 p95   190.2 p99   260.4 ms  codes {"200":1094}
+  GET /api/raid                n= 3371 p50   229.9 p95   431.3 p99   500.9 ms  codes {"200":3371}
+  GET /healthz                 n=  392 p50    98.6 p95   178.3 p99   230.4 ms  codes {"200":392}
+  POST /api/raid               n= 1793 p50    76.5 p95   146.6 p99   199.0 ms  codes {"201":1793}
+  event loop (5 ms resolution, idle reads ~5): p50 53.7 p95 98.2 p99 131.3 max 183.4 ms | heartbeat p99 131.2 max 183.3 | rss 221 MB
+  R2 baseline event-loop p99 1921 ms | budget p99 <= 100 ms | measured p99 131.3 ms -> OVER budget
+
+OVER BUDGET: 0/1 runs had event-loop p99 <= 100 ms (each on a fresh deal)
+rc=0
+11:04  up 6 days,  3:46, 5 users, load averages: 8.55 10.05 11.37
+
+# server process profile (the largest of the three .cpuprofile files; self time per function)
+profile CPU.20261012.110406.57861.0.001.cpuprofile samples 20834 total ms 30766
+   8199 ms  26.6%  sqliteTransaction methods/transaction.js:51
+   4754 ms  15.5%  readProjection db/store.js:454
+   3341 ms  10.9%  (anonymous) db/store.js:636
+   1713 ms   5.6%  utf8Write node:internal/buffer:1053
+   1438 ms   4.7%  (anonymous) db/store.js:405
+   1406 ms   4.6%  readCollections db/store.js:391
+   1339 ms   4.4%  createFromString node:buffer:477
+   1118 ms   3.6%  update crypto/hash:131
+    817 ms   2.7%  (garbage collector) :-1
+    643 ms   2.1%  prepare methods/wrappers.js:3
+    497 ms   1.6%  sendList lib/listQuery.js:144
+    326 ms   1.1%  (anonymous) db/store.js:470
+    282 ms   0.9%  writevGeneric node:internal/stream_base_commons:120
+    212 ms   0.7%  (anonymous) db/store.js:596
+    169 ms   0.6%  (idle) :-1
+    140 ms   0.5%  getDeal db/controlStore.js:210
+    126 ms   0.4%  (program) :-1
+    114 ms   0.4%  findSession db/sessions.js:65
+    104 ms   0.3%  pragma methods/pragma.js:3
+     86 ms   0.3%  getAccount db/controlStore.js:66
+
+# self time of the Phase 14 code paths in the same server profile
+lib/staticGuard.js (D-14-06 guard)                   1.0 ms   0.00%
+lib/requestPath.js (path forms; Phase 13 too)       48.6 ms   0.16%
+db/dealFiles.js                                      1.2 ms   0.00%
+lib/fileReadAudit.js                                 0.0 ms   0.00%
+body-parser (D-14-07 parsers)                       51.3 ms   0.17%
+raw-body                                            23.8 ms   0.08%
+server idle                                          169 ms of 30766 ms

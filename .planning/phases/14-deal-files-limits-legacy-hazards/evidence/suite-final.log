@@ -1,0 +1,12 @@
+# suite log - filtered by plan 14-10: `node --test` prints about 12,000 TAP lines; only the verdict-bearing lines
+# (TAP summary counters, every "not ok" with its diagnostic block, EXIT) are kept below.
+# 11994 per-test lines dropped. One plain `node --test` on the final tree after every evidence run (the Task 3 record): 1,881 tests, 1,876 pass, 0 fail, 5 skipped (the Phase 13 baseline was 1,728; Phase 12 final 1,459).
+# tests 1881
+# suites 0
+# pass 1876
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 37964.717333
+EXIT=0

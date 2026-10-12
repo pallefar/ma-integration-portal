@@ -1,0 +1,103 @@
+10:58  up 6 days,  3:40, 5 users, load averages: 5.64 11.57 12.33
+
+===== write-latency --assert =====
+write-latency: seeded 1000 tasks (integrationTasks), 5000 RAID (raidEntries), 200 positions (orgPositions); samples=21 warmup=3
+RAG Initialization Complete: Loaded and indexed 3 high-fidelity integration playbook snippets (including 0 custom trained chunks).
+[security] CSP_MODE=enforce (strict script-src ENFORCED)
+[readiness] deal sweep: 1 opened, 0 not ready, 3 ms
+
+baseline (PRD / R5-01 at volume): POST /api/raid 85.7 ms, POST /api/integration-tasks 96.6 ms, ~6,220 audit rows per create
+budget: median <= 40 ms, exactly 1 audit row per create, 0 per reorder
+
+POST /api/raid: median 18.5 ms  p95 20.6 ms  max 21.9 ms  (n=21)  audit rows per create 1.0
+POST /api/integration-tasks: median 6.2 ms  p95 7.1 ms  max 7.3 ms  (n=21)  audit rows per create 1.0
+reorder probe (reverse first 10 RAID rows via writeDb): 15.9 ms, audit rows 0, order persisted true
+audit.db after 48 creates + 1 reorder: 52 KB
+
+write-latency: PASS — budgets met
+
+===== list-reads --runs 3 --assert =====
+list-reads: deal deal_mv50sn7ae00225ff seeded {"tasks":1000,"raid":5000,"positions":200} in lanes integrationTasks/raidEntries/orgPositions
+R5 baseline (perf2.js, 10 users x 3 list reads): p50 322 ms, p95 483 ms | budget p95 <= 300 ms
+
+run 1: p50 142.9 ms, p95 152.3 ms, max 152.8 ms | non-200: 0 | bytes raid=1696528 integration-tasks=198724 positions=16136
+        event loop during the round: p50 6.1 p99 94.1 max 94.1 ms (heartbeat p99 94.1 max 94.1) | rss 170 MB | within budget
+run 2: p50 136.9 ms, p95 147.4 ms, max 147.5 ms | non-200: 0 | bytes raid=1696528 integration-tasks=198724 positions=16136
+        event loop during the round: p50 5.5 p99 52.5 max 52.5 ms (heartbeat p99 79.7 max 79.7) | rss 183 MB | within budget
+run 3: p50 140.0 ms, p95 151.1 ms, max 151.2 ms | non-200: 0 | bytes raid=1696528 integration-tasks=198724 positions=16136
+        event loop during the round: p50 5.7 p99 55.8 max 55.8 ms (heartbeat p99 78.9 max 78.9) | rss 198 MB | within budget
+
+informational /api/raid                in-round p50 144.8 p95 147.8 ms
+
+informational /api/integration-tasks   in-round p50 137.8 p95 139.3 ms
+
+informational /api/org/positions       in-round p50 133.1 p95 136.0 ms
+informational /api/raid                single sequential median 19.2 ms (min 18.2) payload 1696528 B
+informational /api/integration-tasks   single sequential median 3.3 ms (min 2.9) payload 198724 B
+informational /api/org/positions       single sequential median 1.1 ms (min 0.9) payload 16136 B
+informational /api/raid?limit=50       single sequential median 7.4 ms (min 7.2) payload 16784 B
+
+informational, ?limit=50 on raid + integration-tasks (tasks route not converted until 12-09/12-10): paged: p50 94.0 ms, p95 94.4 ms, max 94.5 ms | non-200: 0 | bytes raid=16784 integration-tasks=9901 positions=16136
+
+WITHIN BUDGET: 3/3 runs had p95 <= 300 ms (tasks/org/employees are converted in later waves; 12-14 asserts the budget)
+
+===== load-40 --runs 3 --assert =====
+load-40: 3 runs, each on a FRESH scratch deal + server (the R2 profile shape: 40 RAID seeded, 40 clients x 45 s)
+
+load-40 run 1: deal deal_mv50sox9cab04aea, 40 RAID seeded, 40 closed-loop clients x 45 s
+run 1: 11397 requests in 45.2 s = 252.3 rps with 40 clients (fresh deal; host load 1/5/15 min 5.8/11.5/12.3 -> 5.2/10.6/11.9 at 2026-10-12T08:59:37.860Z)
+  GET /api/employees           n= 1088 p50    85.2 p95   153.4 p99   180.9 ms  codes {"200":1088}
+  GET /api/integration-tasks   n= 1760 p50    87.1 p95   155.8 p99   205.2 ms  codes {"200":1760}
+  GET /api/raid                n= 5165 p50   247.1 p95   446.9 p99   526.5 ms  codes {"200":5165}
+  GET /healthz                 n=  569 p50    88.5 p95   157.4 p99   213.8 ms  codes {"200":569}
+  POST /api/raid               n= 2815 p50    69.0 p95   130.5 p99   164.3 ms  codes {"201":2815}
+  event loop (5 ms resolution, idle reads ~5): p50 48.2 p95 86.1 p99 108.9 max 149.0 ms | heartbeat p99 108.9 max 148.9 | rss 380 MB
+  R2 baseline event-loop p99 1921 ms | budget p99 <= 100 ms | measured p99 108.9 ms -> OVER budget
+
+load-40 run 2: deal deal_mv50toi5843c0084, 40 RAID seeded, 40 closed-loop clients x 45 s
+run 2: 10190 requests in 45.1 s = 225.8 rps with 40 clients (fresh deal; host load 1/5/15 min 5.2/10.6/11.9 -> 14.7/12.0/12.3 at 2026-10-12T09:00:24.133Z)
+  GET /api/employees           n= 1004 p50    93.4 p95   203.7 p99   257.1 ms  codes {"200":1004}
+  GET /api/integration-tasks   n= 1524 p50    93.3 p95   193.5 p99   293.8 ms  codes {"200":1524}
+  GET /api/raid                n= 4572 p50   269.6 p95   535.8 p99   671.9 ms  codes {"200":4572}
+  GET /healthz                 n=  498 p50    93.4 p95   197.8 p99   542.3 ms  codes {"200":498}
+  POST /api/raid               n= 2592 p50    73.7 p95   157.9 p99   242.5 ms  codes {"201":2592}
+  event loop (5 ms resolution, idle reads ~5): p50 52.1 p95 106.2 p99 141.3 max 586.7 ms | heartbeat p99 145.9 max 586.7 | rss 244 MB
+  R2 baseline event-loop p99 1921 ms | budget p99 <= 100 ms | measured p99 145.9 ms -> OVER budget
+
+load-40 run 3: deal deal_mv50uo6s6df15816, 40 RAID seeded, 40 closed-loop clients x 45 s
+run 3: 10516 requests in 45.1 s = 233.0 rps with 40 clients (fresh deal; host load 1/5/15 min 14.1/11.9/12.3 -> 15.6/12.2/12.4 at 2026-10-12T09:01:10.246Z)
+  GET /api/employees           n= 1074 p50    91.6 p95   178.2 p99   211.9 ms  codes {"200":1074}
+  GET /api/integration-tasks   n= 1560 p50    89.8 p95   179.5 p99   218.8 ms  codes {"200":1560}
+  GET /api/raid                n= 4756 p50   261.0 p95   526.9 p99   630.9 ms  codes {"200":4756}
+  GET /healthz                 n=  520 p50    90.4 p95   176.9 p99   216.3 ms  codes {"200":520}
+  POST /api/raid               n= 2606 p50    71.8 p95   148.2 p99   187.8 ms  codes {"201":2606}
+  event loop (5 ms resolution, idle reads ~5): p50 51.3 p95 101.5 p99 124.3 max 272.6 ms | heartbeat p99 124.2 max 272.5 | rss 213 MB
+  R2 baseline event-loop p99 1921 ms | budget p99 <= 100 ms | measured p99 124.3 ms -> OVER budget
+
+OVER BUDGET: 0/3 runs had event-loop p99 <= 100 ms (each on a fresh deal)
+
+===== pack-isolation --assert =====
+warm-up pack: 200, 456470 bytes
+PRD baseline (R2-03, in-process render): event loop blocked 2397 ms per pack
+
+idle (1 s, pinger only): eld p50 5.7 p99 6.4 max 8.0 ms (heartbeat p99 6.5 max 8.0) | ping p99 4.2 ms
+
+round 1: render 198.1 ms (A=200 %PDF-, B=429 Retry-After=5) | event loop p50 5.7 p95 6.0 p99 8.2 max 8.2 ms [histogram p99 8.2 max 8.2; heartbeat p99 8.2 max 8.2] | ping p99 3.8 max 3.8 ms (7 pings) | rss 211 MB
+round 2: render 172.0 ms (A=200 %PDF-, B=429 Retry-After=5) | event loop p50 5.7 p95 6.0 p99 10.1 max 10.1 ms [histogram p99 10.1 max 10.1; heartbeat p99 10.1 max 10.1] | ping p99 1.7 max 1.7 ms (6 pings) | rss 213 MB
+round 3: render 170.7 ms (A=200 %PDF-, B=429 Retry-After=5) | event loop p50 5.7 p95 6.0 p99 9.3 max 9.3 ms [histogram p99 9.3 max 9.3; heartbeat p99 9.3 max 9.3] | ping p99 1.4 max 1.4 ms (6 pings) | rss 229 MB
+
+worst round: event loop p99 10.1 ms, max 10.1 ms (budget p99 <= 50 ms; baseline blocked 2397 ms)
+
+PASS: every round event-loop p99 <= 50 ms, second concurrent request refused 429 + Retry-After.
+
+===== PERF SUMMARY =====
+script          budget                                            PRD baseline                                  measured / verdict
+write-latency   median <= 40 ms, 1 audit row per create           raid 85.7 ms / task 96.6 ms (R5-01)           POST /api/raid median 18.5 ms; POST /api/integration-tasks median 6.2 ms | exit 0 | PASS (1 s)
+list-reads      10 users x 3 list reads: p95 <= 300 ms            p50 322 ms, p95 483 ms (R5 perf2)             run 1 p95 152.3 ms; run 2 p95 147.4 ms; run 3 p95 151.1 ms | exit 0 | PASS (2 s)
+load-40         40 clients: event-loop p99 <= 100 ms              event-loop p99 1921 ms (R2)                   run 1 event-loop p99 108.9 ms OVER; run 2 event-loop p99 145.9 ms OVER; run 3 event-loop p99 124.3 ms OVER | exit 1 | FAIL (139 s)
+  load-40: reported OVER BUDGET: 0/3 runs had event-loop p99 <= 100 ms (each on a fresh deal)
+pack-isolation  pack export: event-loop p99 <= 50 ms, 2nd pack 429event loop blocked 2397 ms per pack (R2-03)   worst round p99 10.1 ms | exit 0 | PASS (3 s)
+
+PERF FAIL load-40
+11:01  up 6 days,  3:43, 5 users, load averages: 15.56 12.23 12.39
+EXIT=1
