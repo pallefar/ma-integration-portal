@@ -1,0 +1,107 @@
+phase13-xss: playwright@1.63.0; csp-mode=enforce; evidence dir <SCRATCH_OUT>
+
+=== lane real: slideSpellings, mediaUpload ===
+[lane:real] PASS - server booted (CSP_MODE=enforce), /api/auth/mode answers :: {"mode":"real","demoOpen":false,"accountsWritable":true}
+[lane:real] PASS - bootstrap-admin created the first admin
+[slideSpellings@real] PASS - the probe slide uploads (200, /api/files/slides/slidefile_<id>.html deal-store URL) :: {"status":200,"url":"/api/files/slides/slidefile_mv54r2169356c38c.html"}
+[slideSpellings@real] PASS - before the spellings: the real slide serves 200 with the exact sandbox CSP and its bytes :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsaf"}
+[slideSpellings@real] PASS - before the spellings: nosniff and no Report-Only header
+[slideSpellings@real] PASS - spelling "%5C separator before the name" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "%5C separators throughout" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "lower-case %5c" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "literal backslash" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "trailing dot on the uploads segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "trailing dot on the slides segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "trailing dot on the file name" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "trailing space (%20) on the slides segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "alternate data stream ::$DATA" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "$INDEX_ALLOCATION stream on the directory" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "8.3 short name (~1) directory" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "8.3 short name (~1) file" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "NUL byte (%00)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "percent-encoded dot segments (%2e%2e)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "upper-case mount (/UPLOADS/Slides/)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - after the spellings: the real slide serves 200 with the exact sandbox CSP and its bytes :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsaf"}
+[slideSpellings@real] PASS - after the spellings: nosniff and no Report-Only header
+[slideSpellings@real] PASS - GET /api/admin/csp-violations gained nothing during this scenario :: {"before":0,"after":0}
+slideSpellings@real (csp-mode=enforce) spellings=15
+[mediaUpload@real] PASS - POST /api/media with .html answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@real] PASS - POST /api/media with .svg answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@real] PASS - POST /api/media with .js answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@real] PASS - POST /api/media with .html disguised by a double extension answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@real] PASS - the refusals stored nothing (public/uploads listing and the media list unchanged) :: {"before":null,"mid":null}
+[mediaUpload@real] PASS - POST /api/media with a PNG answers 200 and a /api/files/media/media_<id>.png deal-store URL :: {"status":200,"url":"/api/files/media/media_mv54r22g28bc1b0b.png"}
+[mediaUpload@real] PASS - the stored PNG is served 200 as image/png with nosniff and its own bytes :: {"status":200,"type":"image/png","bytes":70}
+[mediaUpload@real] PASS - DELETE /api/media/:id answers 200 and removes the file :: {"status":200}
+[mediaUpload@real] PASS - real lane: DELETE removed the deal-store file and its /api/files/media url now answers 404 :: {"status":404,"stillOnDisk":false}
+[mediaUpload@real] PASS - the media list is back to its baseline :: {"before":0,"after":0}
+mediaUpload@real (csp-mode=enforce) refusals=4
+[mediaUpload@real] PASS - public/uploads listing identical before/after the scenario (directory removed when this run created it) :: {"before":null,"after":null}
+
+=== lane dev: slideSpellings, mediaUpload ===
+[lane:dev] PASS - server booted (CSP_MODE=enforce), /api/auth/mode answers :: {"mode":"dev","demoOpen":false,"accountsWritable":true}
+[slideSpellings@dev] PASS - the probe slide uploads (200, /uploads/slides/<name>.html) :: {"status":200,"url":"/uploads/slides/1791802175887_bdac5c_p13-spelling.html"}
+[slideSpellings@dev] PASS - before the spellings: the real slide serves 200 with the exact sandbox CSP and its bytes :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsaf"}
+[slideSpellings@dev] PASS - before the spellings: nosniff and no Report-Only header
+[slideSpellings@dev] PASS - spelling "%5C separator before the name" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "%5C separators throughout" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "lower-case %5c" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "literal backslash" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "trailing dot on the uploads segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "trailing dot on the slides segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "trailing dot on the file name" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "trailing space (%20) on the slides segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "alternate data stream ::$DATA" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "$INDEX_ALLOCATION stream on the directory" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "8.3 short name (~1) directory" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "8.3 short name (~1) file" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "NUL byte (%00)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "percent-encoded dot segments (%2e%2e)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "upper-case mount (/UPLOADS/Slides/)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - after the spellings: the real slide serves 200 with the exact sandbox CSP and its bytes :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsaf"}
+[slideSpellings@dev] PASS - after the spellings: nosniff and no Report-Only header
+[slideSpellings@dev] PASS - GET /api/admin/csp-violations gained nothing during this scenario :: {"before":0,"after":0}
+slideSpellings@dev (csp-mode=enforce) spellings=15
+[mediaUpload@dev] PASS - POST /api/media with .html answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@dev] PASS - POST /api/media with .svg answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@dev] PASS - POST /api/media with .js answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@dev] PASS - POST /api/media with .html disguised by a double extension answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@dev] PASS - the refusals stored nothing (public/uploads listing and the media list unchanged) :: {"before":null,"mid":null}
+[mediaUpload@dev] PASS - POST /api/media with a PNG answers 200 and a /uploads/<name>.png URL :: {"status":200,"url":"/uploads/1791802175917_p13m5ba4b7.png"}
+[mediaUpload@dev] PASS - the stored PNG is served 200 as image/png with nosniff and its own bytes :: {"status":200,"type":"image/png","bytes":70}
+[mediaUpload@dev] PASS - DELETE /api/media/:id answers 200 and removes the file :: {"status":200}
+[mediaUpload@dev] PASS - the media list is back to its baseline :: {"before":0,"after":0}
+mediaUpload@dev (csp-mode=enforce) refusals=4
+[mediaUpload@dev] PASS - public/uploads listing identical before/after the scenario (directory removed when this run created it) :: {"before":null,"after":null}
+
+=== lane dev-defaultdir: slideSpellings ===
+[lane:dev-defaultdir] PASS - server booted (CSP_MODE=enforce), /api/auth/mode answers :: {"mode":"dev","demoOpen":false,"accountsWritable":true}
+[slideSpellings@dev-defaultdir] PASS - the probe slide uploads (200, /uploads/slides/<name>.html) :: {"status":200,"url":"/uploads/slides/1791802177496_efc045_p13-spelling.html"}
+[slideSpellings@dev-defaultdir] PASS - before the spellings: the real slide serves 200 with the exact sandbox CSP and its bytes :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsaf"}
+[slideSpellings@dev-defaultdir] PASS - before the spellings: nosniff and no Report-Only header
+[slideSpellings@dev-defaultdir] PASS - spelling "%5C separator before the name" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "%5C separators throughout" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "lower-case %5c" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "literal backslash" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "trailing dot on the uploads segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "trailing dot on the slides segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "trailing dot on the file name" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "trailing space (%20) on the slides segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "alternate data stream ::$DATA" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "$INDEX_ALLOCATION stream on the directory" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "8.3 short name (~1) directory" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "8.3 short name (~1) file" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "NUL byte (%00)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "percent-encoded dot segments (%2e%2e)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "upper-case mount (/UPLOADS/Slides/)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - after the spellings: the real slide serves 200 with the exact sandbox CSP and its bytes :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsaf"}
+[slideSpellings@dev-defaultdir] PASS - after the spellings: nosniff and no Report-Only header
+[slideSpellings@dev-defaultdir] PASS - GET /api/admin/csp-violations gained nothing during this scenario :: {"before":0,"after":0}
+slideSpellings@dev-defaultdir (csp-mode=enforce) spellings=15
+[slideSpellings@dev-defaultdir] PASS - default directory: data/slides listing identical before/after (probe slide removed by its returned name) :: {"before":null,"after":null}
+[slideSpellings@dev-defaultdir] PASS - default directory: nothing was ever written under public/uploads/slides :: {"before":null,"after":null}
+[data-integrity] PASS - committed data/demo.db and data/control.db (+ -wal) sha256 unchanged :: 4 value(s) identical
+[data-integrity] PASS - `git status --porcelain -- data public/sent_emails` unchanged :: clean
+
+92 PASS, 0 FAIL.
+EXIT=0

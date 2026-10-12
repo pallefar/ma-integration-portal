@@ -449,7 +449,19 @@ async function slideSpellings(ctx) {
   try {
     const html = '<!doctype html><html><head><meta charset="utf-8"><title>p13 spellings</title></head><body><p>' + marker + '</p></body></html>';
     const up = await ctx.api(author, 'POST', '/api/slides/upload', { filename: 'p13-spelling.html', type: 'text/html', content: html });
-    ctx.check('the probe slide uploads (200, /uploads/slides/<name>.html)', up.status === 200 && up.json && /^\/uploads\/slides\/[A-Za-z0-9._-]+\.html$/.test(up.json.url || ''), { status: up.status });
+    // PHASE 14 AMENDMENT (D-14-04, G-3 of 14-VALIDATION.md): the real lane's sessions are all bound to the
+    // fixture deal, so the upload lands in that deal's file store and answers the gated
+    // `/api/files/slides/slidefile_<id>.<ext>` url; the dev lanes keep the legacy `/uploads/slides/` url.
+    // Same strictness either way: the exact charset of the lane's name and the .html extension.
+    // Everything after this check (fetch with the author cookie, the spelling probes, the CSP/nosniff
+    // checks, the default-dir guards) is unchanged: it works on `path.basename(url)` / `url` as returned.
+    const slideUrlOk = ctx.lane === 'real'
+      ? /^\/api\/files\/slides\/slidefile_[a-z0-9]{1,64}\.html$/.test((up.json && up.json.url) || '')
+      : /^\/uploads\/slides\/[A-Za-z0-9._-]+\.html$/.test((up.json && up.json.url) || '');
+    ctx.check(ctx.lane === 'real'
+      ? 'the probe slide uploads (200, /api/files/slides/slidefile_<id>.html deal-store URL)'
+      : 'the probe slide uploads (200, /uploads/slides/<name>.html)',
+    up.status === 200 && !!up.json && slideUrlOk, { status: up.status, url: up.json && up.json.url });
     const url = up.json && up.json.url;
     if (!url) throw new Error('slide upload returned no URL');
     const name = path.basename(url);
@@ -538,8 +550,18 @@ async function mediaUpload(ctx) {
       JSON.stringify(mid) === JSON.stringify(before) && (await ctx.api(author, 'GET', '/api/media')).json.length === count0, { before, mid });
 
     const ok = await ctx.api(author, 'POST', '/api/media', { fileName: `${run}.png`, fileData: dataUrl('image/png', Buffer.from(PNG_B64, 'base64')), kind: 'image/png' });
-    ctx.check('POST /api/media with a PNG answers 200 and a /uploads/<name>.png URL',
-      ok.status === 200 && ok.json && ok.json.success === true && ok.json.media && /^\/uploads\/[A-Za-z0-9_][A-Za-z0-9._-]*\.png$/.test(ok.json.media.url), { status: ok.status });
+    // PHASE 14 AMENDMENT (D-14-04, G-3 of 14-VALIDATION.md): a deal-bound session (every real-lane session)
+    // stores media in the deal's file store and gets `/api/files/media/media_<id>.<ext>`; the dev lane keeps
+    // the legacy `/uploads/<stamp>_<name>.png`. Same strictness: lane-exact name charset, .png only.
+    const isReal = ctx.lane === 'real';
+    const mediaUrl = (ok.json && ok.json.media && ok.json.media.url) || '';
+    const mediaUrlOk = isReal
+      ? /^\/api\/files\/media\/media_[a-z0-9]{1,64}\.png$/.test(mediaUrl)
+      : /^\/uploads\/[A-Za-z0-9_][A-Za-z0-9._-]*\.png$/.test(mediaUrl);
+    ctx.check(isReal
+      ? 'POST /api/media with a PNG answers 200 and a /api/files/media/media_<id>.png deal-store URL'
+      : 'POST /api/media with a PNG answers 200 and a /uploads/<name>.png URL',
+    ok.status === 200 && !!ok.json && ok.json.success === true && !!ok.json.media && mediaUrlOk, { status: ok.status, url: mediaUrl });
     const media = ok.json && ok.json.media;
     if (!media) throw new Error('png upload returned no media record');
     createdIds.push(media.id);
@@ -550,6 +572,14 @@ async function mediaUpload(ctx) {
       got.body.equals(Buffer.from(PNG_B64, 'base64')), { status: got.status, type: got.headers['content-type'], bytes: got.body.length });
     const del = await ctx.api(author, 'DELETE', '/api/media/' + encodeURIComponent(media.id));
     ctx.check('DELETE /api/media/:id answers 200 and removes the file', del.status === 200 && !fs.existsSync(path.join(uploads, createdFiles[0])), { status: del.status });
+    if (isReal) {
+      // The legacy-directory check above cannot see a deal-store file (it never lived under public/uploads),
+      // so the real lane also proves the deal-store copy is gone and its gated url no longer serves.
+      const dealMediaFile = path.join(ctx.dataDir, 'deals', fx.dealId + '.files', 'media', createdFiles[0]);
+      const gone = await rawGet(ctx.base, media.url, author);
+      ctx.check('real lane: DELETE removed the deal-store file and its /api/files/media url now answers 404',
+        !fs.existsSync(dealMediaFile) && gone.status === 404, { status: gone.status, stillOnDisk: fs.existsSync(dealMediaFile) });
+    }
     const after = await ctx.api(author, 'GET', '/api/media');
     ctx.check('the media list is back to its baseline', Array.isArray(after.json) && after.json.length === count0, { before: count0, after: Array.isArray(after.json) ? after.json.length : null });
     ctx.say(`mediaUpload@${ctx.lane} (csp-mode=${ctx.cspMode}) refusals=${refusals.length}`);

@@ -230,8 +230,27 @@ const SENT_HOME = {
   pmo: ['/admin.html'],
 };
 
+// /api/auth/me `access` keys that are NOT "read keys" and therefore are not held to "true" by the
+// showcase-reads claim in demoShowcaseUnchanged (each has its own explicit assertion or is a
+// capability, not a read grant).
+//   configWrite, helpdesk, timeTravel: the Phase 11 capability keys (configWrite is asserted
+//     per actor; timeTravel is asserted true; helpdesk is role-dependent).
+//   customLane: added by Phase 14 (14-08, D-14-08 c / PD-22). It is a server-computed capability
+//     meaning "demo-lane-only controls (DEMO/CUSTOM pill, custom-M&A reset, DB migration) may be
+//     shown": !IS_REAL_MODE && !sess.dealId && role may POST /api/settings/new-ma. It is FALSE for
+//     karen and pmo BY DESIGN (true only for admin), so it must not be counted as a read key.
+//     It is asserted separately below (present and a boolean) so it cannot silently vanish.
+// A fabricated extra key that is false is still a read key and still fails the predicate.
+const NON_READ_ACCESS_KEYS = ['configWrite', 'helpdesk', 'timeTravel'];
+const CUSTOM_LANE_ACCESS_KEY = 'customLane'; // 14-08 / D-14-08: the one Phase 14 addition to the non-read set
+const everyReadKeyTrue = (acc) => Object.keys(acc || {})
+  .filter((k) => NON_READ_ACCESS_KEYS.indexOf(k) === -1 && k !== CUSTOM_LANE_ACCESS_KEY)
+  .every((k) => acc[k] === true);
+
 // ------------------------------------------------------------ the scenarios
 module.exports = {
+  // `__`-prefixed keys are metadata (the runner skips them); exported for the negative control.
+  __everyReadKeyTrue: everyReadKeyTrue,
   __lanes: {
     authzRoleMatrix: ['real'],
     cleanRoom404: ['real'],
@@ -895,8 +914,13 @@ module.exports = {
         const wantConfig = actor.label === 'admin';
         ctx.check(`${actor.label}: /api/auth/me access map on the demo store: configWrite ${wantConfig}, timeTravel true, every read key true (the showcase reads stay open)`,
           me.status === 200 && acc.configWrite === wantConfig && acc.timeTravel === true
-            && Object.keys(acc).filter((k) => k !== 'configWrite' && k !== 'helpdesk' && k !== 'timeTravel').every((k) => acc[k] === true),
+            && everyReadKeyTrue(acc),
           { status: me.status, configWrite: acc.configWrite, timeTravel: acc.timeTravel });
+        // Phase 14 (14-08, D-14-08 c): customLane is excluded from the read-key claim above (false for
+        // karen / pmo by design), so pin its presence and type here: it must stay a served boolean.
+        ctx.check(`${actor.label}: /api/auth/me access.customLane is served as a boolean (14-08 capability key, not a read key)`,
+          me.status === 200 && Object.prototype.hasOwnProperty.call(acc, CUSTOM_LANE_ACCESS_KEY) && typeof acc[CUSTOM_LANE_ACCESS_KEY] === 'boolean',
+          { status: me.status, present: Object.prototype.hasOwnProperty.call(acc, CUSTOM_LANE_ACCESS_KEY), type: typeof acc[CUSTOM_LANE_ACCESS_KEY] });
       }
 
       for (const p of pages) {
