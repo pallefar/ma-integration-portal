@@ -56,10 +56,12 @@ effect — if you see that line on a real-deal host, stop and switch launchers.
    `start-real-deal.bat`). It exports `MA_MODE=real`. On first boot the server
    creates the real-deal data directory — `data/real` under the install folder, or
    the folder named by `MA_DATA_DIR` — with mode `0700`. Only the default
-   `data/real` is both gitignored and excluded from the in-app download. Point
-   `MA_DATA_DIR` at a folder **outside the install folder**: a new subfolder of
-   `data/` is gitignored but still reaches the in-app download, and any other
-   folder inside the install folder is neither. `control.db` there is seeded from the
+   `data/real` (and `data/` subfolders) is gitignored. Point
+   `MA_DATA_DIR` at a folder **outside the install folder**: any other folder
+   inside the install folder is not gitignored and travels with a copy of the
+   install folder. (The in-app whole-checkout download was removed in Phase 14, in
+   every mode: the release zips are the distribution artifact, see "Real-deal mode:
+   what is not mounted".) `control.db` there is seeded from the
    committed one with **every demo account removed** (no users, no deals), and
    `demo.db` is a plain copy. Environment variables `MA_CONTROL_DB_PATH`,
    `MA_RUNTIME_DB_PATH`, `MA_AUDIT_DB_PATH`, `MA_DEMO_DB_PATH` and `MA_DEALS_DIR`
@@ -90,7 +92,10 @@ effect — if you see that line on a real-deal host, stop and switch launchers.
    encryption plus the documented access policy is the control. (SQLCipher was
    deferred.)
 6. **Back up the data directory** (`data/real` or `MA_DATA_DIR`) with the same
-   handling as the source data — it contains MNPI once real deals are created.
+   handling as the source data — it contains MNPI once real deals are created. That
+   includes each deal's file directory `deals/<dealId>.files/`, which holds the
+   deal's communications, media and slide files next to `deals/<dealId>.db`; copy
+   the two together (see "Deal files").
 
 `node scripts/set-admin-password.js` still exists: it rotates the `admin` password
 on the **active** data directory (the same one the service uses) and, like the
@@ -204,7 +209,7 @@ browser hiding a control is a convenience, never the enforcement.
 
 | Route prefix | admin | hrbp (Integration Leader) | pmo (workstream lead) | employee | Why |
 |---|---|---|---|---|---|
-| `/api/admin` | yes | no | no | no | Account roster, audit log, source and database archive downloads (every method). |
+| `/api/admin` | yes | no | no | no | Account roster, audit log and the audit-partition lifecycle (every method). There is no archive download: `/api/admin/download-zip` was removed in every mode. |
 | `/api/auth/sessions` | yes | yes | yes | yes | Each role lists and ends only its own sessions. |
 | `/api/deals` (exact) | yes | yes | yes | yes | The deal list, already filtered to the deals the caller is a member of (the deal switcher). |
 | `/api/deals` | yes | yes | no | no | Per-deal member grants and clearance map (`/api/deals/:id/grants`). |
@@ -454,7 +459,7 @@ deal's, and so that tampering is detectable.
 ### 1. Layout
 
 All three live inside the data directory (`data/real` or `MA_DATA_DIR`), files
-`0600` in directories `0700`, gitignored and excluded from the in-app download —
+`0600` in directories `0700` and gitignored —
 **include the `audit/` directory in your backups** next to `audit.db`.
 
 - `audit.db` — the **control-plane** log: deal create / archive / delete, member
@@ -524,8 +529,31 @@ outside this control; keep the data directory private to the service user.
    `node scripts/audit-admin.js purge <dealId> --confirm <dealId>`. A purge is
    refused unless the partition is sealed, still matches its seal, an export of
    exactly that sealed state is on record, and the retention period has elapsed.
-   Every refusal and the purge itself are control events.
-6. **Delete the deal** (Admin console) once its trail is purged or exported.
+   Every refusal and the purge itself are control events. **The purge also removes
+   the deal's file directory `<dealId>.files/`** (its communications, media and
+   slide files). The same function runs behind the console and the CLI, so they
+   cannot differ. The order is: `audit-partition-purged` is recorded, the partition
+   file is deleted, then `deal-files-removed` (`count`, `bytes`, `trigger:
+   audit-purge`; never a file name) is recorded **before** the first deal file is
+   unlinked, then the directory is removed. The console answer and the CLI `PURGED`
+   line carry the removed `files` count and `bytes`. If the file removal is blocked
+   (a Windows handle held by another process), the purge answers the busy `503`
+   (CLI: exit 2) with the trail already purged and a `deal-files-remove-failed`
+   event; **run the same purge again**. A rerun that finds the trail already purged
+   but files still on the host finishes the removal and says so: the console
+   answers `200` with `finishedRemoval: true`, the CLI exits 0 printing
+   `FINISHED-REMOVAL <dealId> files=<count> bytes=<bytes> …`, and one
+   `deal-files-removed` event with `trigger: rerun-finish` is recorded. That is
+   distinct from a rerun with nothing left to do, which stays the `no-partition`
+   refusal (`409`, CLI exit 1) and records no deal-files event. The `legacy`
+   partition has no file directory and removes nothing.
+6. **Delete the deal** (Admin console) once its trail is purged or exported. The
+   order is: sessions bound to the deal are released, **`<dealId>.files/` is
+   removed** (`deal-files-removed` with `trigger: deal-delete`, again before the
+   first unlink), then the registry row and `<dealId>.db`, then the `deal-delete`
+   event. A deal that never had files records no deal-files event. On Windows a
+   file held open by another process answers `503` with the deal still registered
+   and its database in place; retry the delete once the other process lets go.
 
 ### 4. Retention is TE legal's decision and is never automatic
 
@@ -547,7 +575,10 @@ present afterwards:
   (deal codename and target company name);
 - member and grant changes naming the deal;
 - read audits and `access-denied` events that name the deal id;
-- the seal, export and purge events themselves (hashes, row counts, timestamps).
+- the seal, export and purge events themselves (hashes, row counts, timestamps);
+- the `deal-file-created` (slide uploads), `deal-file-read` and
+  `deal-files-removed` / `deal-files-remove-failed` events (counts, bytes and the
+  server-minted file name where one is recorded; never an original file name).
 
 Whether that residue is acceptable after the retention period is a **TE legal
 decision**; this release does not purge it. Raise it before the first real deal
@@ -596,8 +627,11 @@ nothing in `audit.db`.
 
 ### 7. Windows
 
-A purge deletes the partition files, so **no other process may hold them open**
-(stop any SQLite browser or backup job that has the file open, then retry). A seal refused `checkpoint-busy` is retried once the other
+A purge deletes the partition files and the deal's `<dealId>.files/` directory, and
+a deal delete removes that directory too, so **no other process may hold any of them
+open** (stop any SQLite browser, indexer, antivirus scan or backup job that has a
+file open, then retry; a blocked removal is answered `503`, never half-done
+silently). A seal refused `checkpoint-busy` is retried once the other
 reader is gone. POSIX file modes do not apply on Windows; the sealed file is
 protected by its read-only attribute and the user-profile ACLs.
 
@@ -608,6 +642,180 @@ protected by its read-only attribute and the user-profile ACLs.
 - A crash can lose at most the denial counts of one open rate window (Denial audit
   above); it never loses the first denial of a window.
 - A purge does not remove the control-plane residue listed in 5.
+
+## Deal files
+
+A real deal's communications (rendered e-mails), media-library files and uploaded
+slides are kept **with the deal**, never in the web root and never in a folder shared
+with another deal. Before Phase 14 a real host wrote them under `public/`, where the
+static handler served them to anyone who held the URL.
+
+### Layout, permissions and lanes
+
+```
+<DEALS_DIR>/<dealId>.db                         the deal database (unchanged)
+<DEALS_DIR>/<dealId>.files/                     0700
+<DEALS_DIR>/<dealId>.files/<kind>/<fileId>.<ext>   0600; kind = communications | media | slides
+```
+
+`<DEALS_DIR>` is `MA_DEALS_DIR` when set, otherwise `<MA_DATA_DIR>/deals/` on a
+real-deal host (default `data/real/deals/`) and `data/deals/` on a dev host (gitignored
+in both). File names are minted by the server (`comm_<id>.html`, `media_<id>.<ext>`,
+`slidefile_<id>.<ext>`); the name you uploaded is never stored on disk, in a URL, in
+a header, in a log line or in an audit row. There is no new table and no schema
+change: the committed databases are byte-identical.
+
+Which store a file goes to follows the store the request resolved to:
+
+| Request resolves to | Files go to | Reads |
+|---|---|---|
+| a deal the session is bound to (any mode) | `<dealId>.files/<kind>/` | `GET /api/files/<kind>/<file>` only |
+| the demo store (demo mode, or dev mode with no deal) | the legacy folders: `public/sent_emails`, `public/uploads`, the slide folder (`data/slides`), exactly as before | the legacy URLs, unchanged |
+| real-deal mode, no deal bound | nothing is written: `409` `{"error":"Choose a deal first: files are kept with a deal.","dealRequired":true}` | n/a |
+
+The `409` applies to communication send and delete, media upload and delete, and slide
+upload. A real-deal host never writes under `public/`.
+
+### Reading a deal file
+
+`GET` (and `HEAD`) `/api/files/communications/<file>`, `/api/files/media/<file>` and
+`/api/files/slides/<file>` are behind the full sign-in gate.
+
+- **Who may read.** The role rule of the owner: communications follow
+  `/api/communications` (Integration Leader, Workstream lead, Admin), media and slides
+  follow `/api/media` and `/api/slides` (every role). The three `/api/files/*` rows of
+  the READ table in "Roles and what they can read" state it; the drift test keeps the
+  table and the code in step.
+- **Which deal.** Only the deal the session is bound to. A file of another deal, an
+  unknown name, a name that is not exactly a server-minted name (wrong case, a
+  trailing dot or space, an encoded separator) and a request with no bound deal all
+  answer the same `404` `{"error":"Not found"}`, unaudited. A communication or media
+  file also needs its record in the bound deal's database.
+- **Headers.** `Content-Type` from a fixed table, `X-Content-Type-Options: nosniff`,
+  `Cache-Control: no-store`, `Cross-Origin-Resource-Policy: same-origin`,
+  `Content-Disposition: inline; filename="<minted name>"` and a `Content-Security-Policy`
+  that replaces the application's: communications `sandbox; default-src 'none';
+  style-src 'unsafe-inline'; img-src data:; form-action 'none'`; HTML and image slides
+  and media images the slide sandbox policy (see "Slides"); a PDF keeps the application
+  policy. There is **no** `ETag`, `Last-Modified` or `Accept-Ranges`; a `Range` or
+  conditional header is ignored and the answer is always a full, audited `200`.
+- **Read audit.** The first read of a file by a person writes one control-plane
+  `deal-file-read` row (actor, deal, `<kind>/<file>`) **before** the first byte is sent.
+  Further reads of the same file by the same person in the next 15 minutes are
+  counted and written as one folded row (`folded: true`, `count: n`) when the window is
+  next used, so a page that re-fetches an e-mail does not flood the trail. The counters
+  are per process memory: a crash or hard stop loses at most the pending counts of open
+  windows, never the first read of a window; flushing them at shutdown is Phase 20. If
+  the audit database is busy the read is answered `503` and no bytes are sent. Reads in
+  the demo store are not audited.
+- **Creation audit.** Each slide upload into a deal store records one
+  `deal-file-created` row (kind, minted name, bytes, SHA-256).
+
+### Size limits and quotas
+
+| What | Limit | Refusal |
+|---|---|---|
+| one slide file | 10 MB | `413` `Slide file is larger than 10 MB.` |
+| one media file | 10 MiB decoded; PNG, JPEG, WebP, PDF only | `413` `media-too-large` / `415` `media-type-refused` |
+| media library | `MA_MEDIA_QUOTA_MB`, default **100** (positive integer; an invalid value logs one `[media]` warning and keeps 100); **per lane**: each deal's `media/` folder separately | `413` `{"error":"The media library is full.","code":"media-quota-exceeded"}` |
+| slide library | `MA_SLIDE_QUOTA_MB`, default **100**; **per deal store** (per instance in the demo lane) | `413` `The slide library is full.` |
+
+In the demo lane the media quota counts **every regular file directly in
+`public/uploads`**, including a hand-placed `local` welcome video, so a large video
+left there uses the demo lane's allowance. A refusal never writes anything.
+
+Two environment variables exist for dev and test isolation only and are ignored in
+real-deal mode: `MA_DEMO_SENT_EMAILS_DIR` (replaces `public/sent_emails` as the demo
+lane's e-mail folder and is served at `/sent_emails`) and `MA_DEMO_MEDIA_DIR` (replaces
+`public/uploads` for the demo lane's media and is served at `/uploads`). Unset, the
+legacy folders are used byte for byte.
+
+### Backups
+
+Copy `<dealId>.files/` **together with** `<dealId>.db`, taken at the same moment (stop
+the service, or take both inside one maintenance window). The records name files by
+their minted id: a database restored without its files has dead links, and files
+restored without the database are unreachable (the route needs the record) while
+still counting against the quota. Handle the directory like the database: it is MNPI.
+File-directory backup tooling is Phase 21.
+
+### End of life
+
+A deal's files are removed on the DATA-04 path, never on a timer: the audit purge and
+the deal delete both remove `<dealId>.files/` (see "Audit trail", section 3, steps 5
+and 6). Each removal is one counts-only `deal-files-removed` event recorded before the
+first unlink, and a failed removal is `deal-files-remove-failed` plus a retryable
+`503`. A purged deal whose files could not be removed is finished by repeating the
+purge (`finished-removal`, CLI `FINISHED-REMOVAL`), so no deal's files are orphaned.
+
+## Request body limits
+
+Every `/api` request body is parsed with a hard size limit before any route sees it.
+
+| Request | Limit | Read |
+|---|---|---|
+| every `/api` JSON body | **2 MiB** (2,097,152 bytes) | by the default parser, before sign-in is checked, so the limit also applies to the public sign-in route |
+| `POST /api/media`, `POST /api/slides/upload`, `POST /api/rag/upload` | **16 MiB** | only **after** sign-in, forced password change, deal binding and role checks have passed; an anonymous, Employee or Integration Leader caller is answered `401`/`403` without the server buffering the body |
+| `POST /api/csp-report` | 4 KB | its own parser (Content safety) |
+
+- **Where 2 MiB comes from.** The largest legitimate body the console sends is the
+  Translations "Save all": 310,234 bytes measured from the committed demo database.
+  2 MiB is four times that, rounded up. A 500-row organisation paste measures about
+  274 KB. A test recomputes the Save-all body on every run and fails if four times it
+  would exceed the default.
+- **Where 16 MiB comes from.** A 10 MiB file base64-encoded is 13,981,016 bytes; 16 MiB
+  adds the JSON envelope. Exactly these three routes are large-body routes (a test pins
+  the list, over every spelling of the path); the RAG upload cap used to be 50 MB.
+- **Refusals.** An oversize body is `413` `{"error":"This request is too large.",
+  "code":"body-too-large"}` with `Cache-Control: no-store` and no stack trace in the
+  log (it used to be a logged `500`). An unsupported charset or content encoding is
+  `415` `{"error":"Unsupported request body encoding.","code":"body-encoding-unsupported"}`;
+  malformed JSON is the unchanged `400`.
+- **Form posts are gone.** `application/x-www-form-urlencoded` bodies are no longer
+  parsed anywhere (the app posts JSON only).
+- **The demo has the same limits.** The showcase is bounded exactly like a real host.
+- **Behind a reverse proxy**, set the proxy's own body limit to at least 16 MiB for
+  those three routes (for nginx, `client_max_body_size 16m`), or uploads fail at the
+  proxy with its own error before the portal sees them.
+
+## Real-deal mode: what is not mounted
+
+A real-deal host does not serve the legacy file folders or the showcase-only
+mechanics at all. Where a route does not exist it answers `404` to **every** caller,
+signed in or not (an unmounted route is never `401`/`403`, which would reveal it).
+
+| Path | Real-deal mode | Dev / demo |
+|---|---|---|
+| `/sent_emails`, `/uploads`, `/uploads/slides` (and anything under them) | `404` `text/plain` `Not found`, for every spelling: other case, percent-encoding, `\`, `..` segments, a trailing dot or space, `::$DATA`, 8.3 short names, and a symlink or case alias that resolves into them | served as before (the committed showcase e-mail stays anonymous `200`) |
+| `/api/rag/upload` | `404` | works (demo lane) |
+| `/api/settings/new-ma` | `404` | demo store only |
+| `/api/admin/migrate-db` | `404` | demo store only |
+| `/api/admin/download-zip` | removed in **every** mode: `404` for every caller | removed |
+
+- **`download-zip` is gone.** The whole-checkout archive download (and the "Portable
+  IMO App Package" card that linked it) was removed: it shelled out to an archiver over
+  the entire install folder, gitignored local files included. The REL-01 release zips
+  are the distribution artifact. The `zip` utility is no longer a runtime requirement.
+- **The guard judges the file, not the spelling.** The static guard also resolves the
+  file the static handler would serve and refuses it when it lies under a ruled folder,
+  so a symlink or a Unicode or case fold into `public/sent_emails` is refused as well.
+  It costs one filesystem lookup per non-`/api` request in real-deal mode and nothing
+  elsewhere.
+- **Custom-lane switches inside a deal.** In any session bound to a deal (dev mode too),
+  `POST /api/settings/new-ma`, `POST /api/admin/migrate-db`, `POST` and `DELETE`
+  `/api/projects…` and a settings write carrying `demoMode` are refused `403`
+  `{"error":"This showcase-only feature is unavailable inside a real deal."}` and the
+  deal database is untouched. The console shows the DEMO/CUSTOM switch, the custom M&A
+  card and the database-migration card only where they are allowed.
+- **The demo reset is narrowed.** The demo store's "new M&A" reset deletes only the
+  e-mail files it created and that no remaining record references, inside the demo
+  lane's e-mail folder; the tracked showcase e-mail and other files survive.
+- **A `local` welcome video under `/uploads/` is not served in real-deal mode.** A
+  welcome video an admin placed under `public/uploads/` and pointed the welcome video
+  setting at is a legacy `/uploads` file, and `/uploads` does not exist there. Video
+  in the deal file store is out of scope (it needs range requests). For video that is
+  **not** MNPI, serve it from a static path outside `/uploads`, or use a YouTube link
+  with the egress switch on (Content safety, External services).
 
 ## Content safety
 
@@ -728,16 +936,21 @@ file is written.
 |---|---|---|
 | file type | allowlist above | `415` `This file type is not allowed for slides.` |
 | one file | 10 MB | `413` `Slide file is larger than 10 MB.` |
-| slide library | `MA_SLIDE_QUOTA_MB`, default **100** (positive integer; an invalid value logs a warning and keeps 100) | `413` `The slide library is full.` |
+| slide library | `MA_SLIDE_QUOTA_MB`, default **100** (positive integer; an invalid value logs a warning and keeps 100); counted **per deal store** (per instance in the demo lane) | `413` `The slide library is full.` |
 
-- **Where slides live.** Uploaded slides are stored **outside the public web root**:
-  `<instance data dir>/slides`, i.e. `data/slides` on a dev/demo host and
-  `<MA_DATA_DIR>/slides` (default `data/real/slides`) on a real-deal host. The
-  directory is created `0700` and is never committed (`data/slides/` and `data/real/`
-  are gitignored). `MA_SLIDES_UPLOAD_DIR` overrides the location. Slides are served
-  only through `/uploads/slides/<name>`.
-- **Back up the slide directory** together with the data directory: it holds uploaded
-  deck files, possibly deal material.
+- **Where slides live.** Uploaded slides are stored **outside the public web root**.
+  In a session bound to a deal (every mode, and the only option on a real-deal host)
+  a slide is stored in that deal's file store, `<DEALS_DIR>/<dealId>.files/slides/`
+  as `slidefile_<id>.<ext>`, and is read only through the signed-in route
+  `/api/files/slides/<name>` (see "Deal files"). In the demo store (demo mode, or dev
+  mode with no deal) slides stay in the instance slide directory,
+  `<instance data dir>/slides` (`data/slides`), created `0700`, never committed, and
+  served through `/uploads/slides/<name>`; `MA_SLIDES_UPLOAD_DIR` overrides that
+  location. On a real-deal host with no deal bound a slide upload is refused `409`
+  `dealRequired`.
+- **Back up the slide files** with the data directory: deal slides are in
+  `<dealId>.files/slides/` beside the deal database, demo-lane slides in the slide
+  directory. They hold uploaded deck files, possibly deal material.
 - **Sandbox.** HTML and image slides are served with
   `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'`
   plus `X-Content-Type-Options: nosniff`, and the portal frames them in an
@@ -748,7 +961,7 @@ file is written.
 - **PDFs are not sandboxed.** A sandboxing policy would stop the browser's built-in
   PDF viewer, so a PDF keeps the application policy plus `nosniff`; the file is
   verified to be a PDF by its first bytes before it is stored.
-- **Mount names.** `/uploads/slides/` serves only a single file name of letters,
+- **Mount names (demo lane).** `/uploads/slides/` serves only a single file name of letters,
   digits, `.`, `_` and `-` (not starting with a dot, at most 200 characters) with an
   allowlisted extension; anything else is `404`.
 - **Windows hosts.** Request paths containing a backslash, a NUL, a path segment
@@ -759,10 +972,13 @@ file is written.
   slide record of the same deal references it, which frees library quota. Upload temp
   files (`*.tmp`) never count toward the quota; ones older than an hour are removed
   at boot.
-- **Slide reads are not authenticated yet.** The slide directory is outside
-  `public/`, but anyone who knows a `/uploads/slides/<name>` URL can fetch it. Do not
-  treat a slide URL as secret; authenticated, per-deal file storage arrives with the
-  deal file store in Phase 14.
+- **Slide reads.** A slide in a deal store is read only through
+  `/api/files/slides/<name>`: signed in, bound to that deal, with a read audit row
+  (see "Deal files"). The portal's slide overlay and a `target=_blank` link both carry
+  the session. A slide in the **demo lane** is still served at `/uploads/slides/<name>`
+  to anyone who knows the URL; the demo store holds no real data. In real-deal mode
+  `/uploads/slides` is not mounted at all (see "Real-deal mode: what is not
+  mounted").
 
 **Upgrading an existing host.** Earlier releases kept slides in
 `public/uploads/slides`. On the first boot after the upgrade, with
@@ -773,7 +989,8 @@ where it is and never overwritten. The boot log prints a count only,
 `public/uploads/slides`: anything left there was skipped (a name collision or a
 non-slide file). Move it by hand if a slide record still points at it, then delete
 it. If `MA_SLIDES_UPLOAD_DIR` is set, nothing is moved automatically: copy the legacy
-files into that directory yourself.
+files into that directory yourself. A real-deal host (`MA_MODE=real`) never moves,
+reads or serves anything under `public/`, so no legacy slide is migrated there.
 
 ### Media library uploads
 
@@ -785,19 +1002,28 @@ Anything else (HTML, SVG, scripts, executables, plain text, a name with no exten
 or a double extension such as `x.png.html`) is refused `415`
 `{ "error": "This file type is not allowed.", "code": "media-type-refused" }`, and an
 oversize file `413` `{ "error": "This file is too large.", "code": "media-too-large" }`;
-a refusal stores nothing and the bodies never echo what was sent. Files are written to
-`public/uploads/` and served from the portal's own origin as static files with
-`X-Content-Type-Options: nosniff`. Deleting a media item removes its file only when it
-is a regular file directly inside `public/uploads/`; a record that points anywhere
-else is just dropped.
+a refusal stores nothing and the bodies never echo what was sent. An upload that would
+take the library past `MA_MEDIA_QUOTA_MB` (default 100, per lane) is refused `413`
+`{ "error": "The media library is full.", "code": "media-quota-exceeded" }`. **Where the
+file goes follows the store:** in a session bound to a deal it is written to that
+deal's file store (`<dealId>.files/media/media_<id>.<ext>`), the media record carries
+no original file name, and it is read only through `/api/files/media/<name>` (see
+"Deal files"); in the demo store it is written to `public/uploads/` and served from
+the portal's own origin as a static file with `X-Content-Type-Options: nosniff`; on a
+real-deal host with no deal bound the upload and the delete are refused `409`
+`dealRequired`. Deleting a media item removes the record first and then its file, and
+only a file the lane's own naming rule names (a regular file directly inside the
+lane's folder); a record that points anywhere else is just dropped.
 
-**Upgrade audit (do this once).** Files uploaded through the media library before this
-release were never type-checked. On any host whose admin media route has been
-reachable, list `public/uploads/` (the top level; `slides/` is a separate directory)
-and delete every file that is not a PNG, JPEG, WebP or PDF you recognise, then remove
-its entry from the media list if one is shown. Active content left there (`.html`,
-`.htm`, `.svg`, `.js`) is still served from the portal's own origin until the
-per-deal file store with a static guard arrives in Phase 14.
+**Upgrade audit (do this once, dev and demo hosts).** Files uploaded through the media
+library before this release were never type-checked. On any dev or demo host whose
+admin media route has been reachable, list `public/uploads/` (the top level; `slides/`
+is a separate directory) and delete every file that is not a PNG, JPEG, WebP or PDF
+you recognise, then remove its entry from the media list if one is shown. Active
+content left there (`.html`, `.htm`, `.svg`, `.js`) is still served from the portal's
+own origin on a dev or demo host. A real-deal host does not mount `/uploads` at all
+(see "Real-deal mode: what is not mounted"), so nothing there is served, but anything
+left in that folder is still on disk: remove it.
 
 ### Caching and sign-out
 
@@ -963,9 +1189,23 @@ anyone who holds it.
   compiles `/vendor/transformers/ort-wasm-simd.wasm` without a violation), so this is
   not exercised. If the AI-model flow regresses on a host, `CSP_MODE=report-only`
   plus a restart is the rollback.
-- **Deleting a slide record can remove a file another deal's slide record still
-  points at.** The "no other record references this URL" check runs inside the
-  current deal's database only (opening every deal on a delete would cross
-  clean-room lines), while the slide directory is shared by the instance. Upload
-  each deal's slides separately rather than pasting one uploaded URL into several
-  deals.
+- **Legacy slide files are not reclaimed from inside a deal.** A slide record in a deal
+  that points at a legacy `/uploads/slides/<name>` URL (a file in the instance-wide
+  slide directory, shared with the demo lane and other deals) loses its record on
+  delete, but the file stays: the "no other record references this URL" check would
+  run inside one deal's database only (opening every deal on a delete would cross
+  clean-room lines). A slide uploaded into a deal store is reclaimed when its last
+  record is deleted. Upload each deal's slides inside that deal.
+- **Read-audit flush and file rate limits (Phase 20).** The windowed `deal-file-read`
+  counters are in process memory, so a hard stop loses the pending counts of open
+  windows (never the first read of a window), and the file routes have no rate limit
+  of their own yet.
+- **File-directory backup and restore tooling (Phase 21).** `<dealId>.files/` is
+  backed up by copying it with the deal database (see "Deal files"); there is no
+  combined backup, restore or verification command yet.
+- **Clearance-scoped attachments (Phase 18).** Every file kind is readable by the
+  roles of its owning collection; a file cannot yet be restricted to a clearance area
+  the way a RAID entry or task can.
+- **The unbound lane for non-file routes (Phase 17).** On a real-deal host, file
+  writes with no deal bound are refused `409` `dealRequired`; other routes keep their
+  existing unbound-lane behaviour until Phase 17.
