@@ -37,7 +37,7 @@ on this host and was not touched; every server started here binds an ephemeral l
    `["employeeLanguage","ma.legacyCleanup.v1"]`, the scenario expects only the language key. Everything else in those
    scenarios passed: `caches.keys()` empty, `sessionStorage` empty, language value kept, no service-worker registration,
    `Clear-Site-Data: "cache", "storage"` sent, session revoked, `no-store` at 200/401/403/404/409, model cache survives ten
-   loads. Cause (read, not changed): since the CR3-03 quick fix `login.html` / `change-password.html` load
+   loads. Cause (read, not changed): since the CR3-03 quick fix (`2977845`) `login.html` loads (and `change-password.html` already did)
    `/js/client-storage.js`, which runs `runLegacyCleanupOnce()` at load and re-writes its once-per-browser flag
    `ma.legacyCleanup.v1 = "1"` on the page the logout lands on. The flag is a constant `"1"` with no user data, but it is
    a non-language key present after logout, so the literal wording of PRD acceptance 5 is not met on this tree. The 13-13
@@ -48,7 +48,7 @@ on this host and was not touched; every server started here binds an ephemeral l
    before each throw, e.g. `egress@demo-open` 20 checks, `transformersImport@demo-open` import + `WebAssembly.compile` +
    `eval-class reports = 2` recorded); what could not be completed is the lane's final read of the server-side violation
    list. Cause: the runner signs in as the published demo admin and sends `X-Admin-Token` together with that session
-   cookie; CR3-02 (`4fa687e`, session wins over the break-glass header) makes the header inert when a valid session
+   cookie; CR3-02 (`2977845`, merged in `4fa687e`; session wins over the break-glass header) makes the header inert when a valid session
    exists, and in open mode that session has no `portalUser`, so the admin-only inline route answers 403. This is the
    documented 13-12 finding 2 meeting the CR3-02 precedence change: it is a proof-tool incompatibility, not a product
    leak. The same pages and data are read through the endpoint in the dev lane (`demoWalk@dev violations=0 endpoint=0
@@ -57,14 +57,14 @@ on this host and was not touched; every server started here binds an ephemeral l
    (hrbp / employee / pmo, and the demo `karen` account) opening `/admin.html` raises `GET /api/admin/egress 403`;
    `authzRoleMatrix@real` (221 PASS / 5 FAIL) and `demoShowcaseUnchanged@dev` (131 PASS / 1 FAIL) assert "no 401/403 raised
    by the page load". Cause: `public/js/admin.js` `loadEgressPanel()` (plan 13-08) fetches the admin-only egress
-   snapshot unconditionally on init. It was never run through the Phase 10 runner after 13-08 (13-12 / 13-13 used the new
+   snapshot unconditionally on init. No Phase 10 runner result on a tree containing 13-08 was on record before this run (13-12 / 13-13 used the new
    Phase 13 runner). No data leaks (the response is the 403 body and the panel is not built); the effect is a refused
    request per non-admin visit to an admin page, i.e. the Phase 11 "no refused responses on a page load" contract.
 
 ### Evidence size
 
-`du -sk` of this directory: **1,660 KB** (block-granular); apparent bytes 1,564,378 (about 1,528 KiB): 30 JPEG screenshots
-994 KB + logs and markdown 570 KB. The plan's cap is 1,500 KB; the directory already held 1,280 KB (du) of 13-12 / 13-13
+`du -sk` of this directory: **1,668 KB** (block-granular); apparent bytes 1,573,612 (about 1,537 KiB): 30 JPEG screenshots
+993,902 B + logs and markdown 579,710 B. The plan's cap is 1,500 KB; the directory already held 1,280 KB (du) of 13-12 / 13-13
 history before this plan (nothing may be deleted by this plan, so the history stays). The Phase 10 runner's own
 screenshots (about 1.1 MB) were written to a scratch directory and are not committed (Phase 12 precedent); only its log
 is. Recorded as an open item, not trimmed.
