@@ -228,7 +228,8 @@ test('delete (tracer): <id>.files/ is removed BEFORE <id>.db, with one counts-on
   assert.strictEqual(seen[0].filesStillThere, put.bytes, 'the files event is recorded before the first unlink');
   assert.strictEqual(seen[0].dbStillThere, true);
   assert.strictEqual(seen[0].registered, true);
-  assert.strictEqual(seen[1].registered, true, 'deal-delete is recorded after the files, from the pre-delete snapshot');
+  assert.strictEqual(seen[1].filesStillThere, 0, 'by the time deal-delete is recorded the files are already gone');
+  assert.strictEqual(seen[1].registered, false, 'and so is the registry row (the delete route records deal-delete last)');
 
   const ev = events(id, ['deal-files-removed', 'deal-delete', 'deal-files-remove-failed']);
   assert.deepStrictEqual(ev.map((e) => e.action), ['deal-files-removed', 'deal-delete']);

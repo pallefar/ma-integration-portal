@@ -2670,6 +2670,20 @@ app.delete('/api/admin/deals/:id', (req, res) => {
   const deal = controlStore.getDeal(dealId);
   if (!deal) return res.status(404).json({ error: 'Deal not found.' });
   sessions.releaseSessionsForDeal(getRuntimeConnection(), dealId);
+  // [security] SAFE-04 / D-14-05 (DEPLOYMENT.md "Audit trail" 3, step 6): the
+  // deal's files leave with the deal. Order is sessions released -> files removed
+  // -> registry row + database, so a failure here (a Windows handle held by
+  // another process answers the central busy 503) leaves the deal registered with
+  // its database in place and the client's retry completes the delete. The
+  // `deal-files-removed` row (counts only, never a file name) is recorded BEFORE
+  // the first unlink and therefore before `deal-delete`. Nothing here touches
+  // db/controlStore.js: that module keeps holding zero reference to audit.db.
+  dealFiles.removeDealFiles(dealId, {
+    trigger: 'deal-delete',
+    recordEvent: (ev) => auditHook.recordSecurityEvent({
+      actor: req.portalUser, action: ev.action, dealId, subject: dealId, after: ev.after, request: requestMeta(req),
+    }),
+  });
   controlStore.deleteDeal(dealId); // AUD-02: registry row + file only — never touches audit.db (db/controlStore.js's own header)
   // D-08: deleting a deal is a control-plane security event — routed through
   // this hook (server.js), never through db/controlStore.js, for the SAME
