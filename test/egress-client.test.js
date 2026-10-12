@@ -212,8 +212,16 @@ test('panel renders effective state from a snapshot and posts only changed keys,
 // response - against the Phase 11 "no refused responses on page load" contract.
 // The request is now made only once the server-verified identity
 // (window.maAccessReady -> window.__portalUser, set by transitions.js's
-// /api/auth/me handshake) says role === 'admin'. Missing / failed identity
-// (demo-open anonymous visitor, failed probe) means "do not fetch".
+// /api/auth/me handshake) says role === 'admin'. A signed-in non-admin and a
+// missing / failed identity probe (auth enabled, nothing verified) mean "do not
+// fetch".
+//
+// Demo-open correction (13-QUICK-egress-panel-demo-open): the first G-3 gate also
+// dropped the External-services panel from the zero-install demo bundle, where
+// auth is OFF (/api/auth/me -> { authEnabled:false, user:null }) and nothing is
+// ever refused - GET /api/admin/egress answers 200 to the anonymous visitor.
+// The handshake now exposes `window.__portalAuthEnabled` (true | false | null =
+// unknown) and the loader also fetches when it is exactly `false`.
 function egressLoaderSandbox(win) {
   const fetched = [];
   const rendered = [];
@@ -265,10 +273,15 @@ test('G-3: an admin identity issues exactly one GET /api/admin/egress and still 
   assert.deepStrictEqual(s.rendered[0].effective, { gemini: false, huggingface: false, youtube: false });
 });
 
-test('G-3: a missing or failed identity fails closed - no request (demo-open anonymous, failed /api/auth/me probe)', async () => {
+test('G-3: a missing or failed identity fails closed - no request (failed /api/auth/me probe, auth enabled with no verified admin)', async () => {
   // built lazily: a pre-rejected promise must not sit unhandled while earlier rows run
   const variants = {
-    'no __portalUser (auth off / demo-open anonymous / probe failed)': () => ({ maAccessReady: Promise.resolve() }),
+    'no __portalUser and the auth flag unknown (probe failed / never ran)': () => ({ maAccessReady: Promise.resolve() }),
+    'auth flag null (probe failed), no user': () => ({ __portalAuthEnabled: null, maAccessReady: Promise.resolve() }),
+    'auth enabled (true) but no verified user': () => ({ __portalAuthEnabled: true, __portalUser: null, maAccessReady: Promise.resolve() }),
+    'auth enabled (true), non-admin user': () => ({ __portalAuthEnabled: true, __portalUser: { role: 'hrbp' }, maAccessReady: Promise.resolve() }),
+    'auth flag truthy but not exactly false ("false" string)': () => ({ __portalAuthEnabled: 'false', maAccessReady: Promise.resolve() }),
+    'auth off (false) but no maAccessReady helper on the page': () => ({ __portalAuthEnabled: false }),
     '__portalUser null': () => ({ __portalUser: null, maAccessReady: Promise.resolve() }),
     'no maAccessReady helper on the page': () => ({ __portalUser: { role: 'admin' } }),
     'maAccessReady never settles': () => ({ maAccessReady: new Promise(() => {}) }),
@@ -294,6 +307,115 @@ test('G-3: the request waits for identity resolution - it is not raced, and fire
   resolveReady();
   await s.settle();
   assert.strictEqual(egressCalls(s).length, 1, 'one request once the admin identity resolved');
+});
+
+test('demo-open: an anonymous visitor (authEnabled false, user null) issues exactly ONE request and renders the panel', async () => {
+  // Real demo-open shape: GET /api/auth/me -> { authEnabled:false, user:null }, so the
+  // handshake leaves __portalUser unset and exposes __portalAuthEnabled === false.
+  for (const win of [
+    { __portalAuthEnabled: false, maAccessReady: Promise.resolve() },
+    { __portalAuthEnabled: false, __portalUser: null, maAccessReady: Promise.resolve() },
+  ]) {
+    const s = egressLoaderSandbox(win);
+    s.load();
+    await s.settle();
+    assert.strictEqual(egressCalls(s).length, 1, 'exactly one GET /api/admin/egress (the demo bundle shows the card)');
+    assert.strictEqual(s.fetched.length, 1, 'and no other request');
+    assert.strictEqual(s.rendered.length, 1, 'the External services panel is rendered');
+    assert.deepStrictEqual(s.rendered[0].effective, { gemini: false, huggingface: false, youtube: false });
+  }
+});
+
+test('demo-open: the request still waits for the handshake to settle (flag read after maAccessReady, not raced)', async () => {
+  let resolveReady;
+  const ready = new Promise((r) => { resolveReady = r; });
+  const win = { maAccessReady: ready };
+  const s = egressLoaderSandbox(win);
+  s.load();
+  await s.settle();
+  assert.strictEqual(egressCalls(s).length, 0, 'nothing sent while the probe is unresolved');
+  win.__portalAuthEnabled = false;
+  resolveReady();
+  await s.settle();
+  assert.strictEqual(egressCalls(s).length, 1, 'one request once the handshake reported auth off');
+});
+
+// The flag itself: run the REAL handshake IIFE (transitions.js) against a stubbed
+// /api/auth/me - the single probe - and read what it leaves on window.
+function bootHandshake(meBody) {
+  const begin = TRANSITIONS_SRC.indexOf('// Real-login handshake');
+  const end = TRANSITIONS_SRC.indexOf('/**\n * TE Connectivity M&A Integration Portal - Transitions Manager');
+  assert.ok(begin >= 0 && end > begin, 'expected the handshake region in transitions.js');
+  const store = {};
+  const probes = [];
+  const window = { location: { pathname: '/admin.html', href: '' } };
+  const el = () => ({ style: {}, addEventListener() {}, appendChild() {}, setAttribute() {} });
+  const sandbox = {
+    window, console: { error() {}, log() {}, warn() {} }, Promise, setTimeout,
+    localStorage: {
+      getItem: (k) => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); },
+      removeItem: (k) => { delete store[k]; },
+    },
+    document: { getElementById: () => null, querySelector: () => null, createElement: el, body: { appendChild() {} } },
+    fetch: (url) => {
+      probes.push(String(url));
+      if (meBody === Error) return Promise.reject(new Error('probe down'));
+      return Promise.resolve({ json: () => Promise.resolve(meBody) });
+    },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(TRANSITIONS_SRC.slice(begin, end), sandbox);
+  return window.maAccessReady.then(() => ({ window, probes }));
+}
+
+test('handshake exposes window.__portalAuthEnabled: false in demo-open, true with auth on, null (unknown) on a failed probe', async () => {
+  const open = await bootHandshake({ authEnabled: false, user: null });
+  assert.strictEqual(open.window.__portalAuthEnabled, false, 'demo-open reports auth OFF');
+  assert.strictEqual(open.window.__portalUser, undefined, 'no verified identity in demo-open');
+  assert.deepStrictEqual(open.probes, ['/api/auth/me'], 'still the single probe - no second /api/auth/me');
+
+  const admin = await bootHandshake({ authEnabled: true, user: { role: 'admin' } });
+  assert.strictEqual(admin.window.__portalAuthEnabled, true);
+  assert.deepStrictEqual(admin.probes, ['/api/auth/me']);
+
+  const hrbp = await bootHandshake({ authEnabled: true, user: { role: 'hrbp' } });
+  assert.strictEqual(hrbp.window.__portalAuthEnabled, true);
+
+  const down = await bootHandshake(Error);
+  assert.strictEqual(down.window.__portalAuthEnabled, null, 'a failed probe is "unknown", never "auth off"');
+  const junk = await bootHandshake(null);
+  assert.strictEqual(junk.window.__portalAuthEnabled, null, 'an empty answer is unknown as well');
+  const malformed = await bootHandshake({ user: null });
+  assert.strictEqual(malformed.window.__portalAuthEnabled, null, 'no boolean authEnabled in the answer is unknown');
+});
+
+test('end to end on the real sources: demo-open handshake -> one request; non-admin handshake -> none', async () => {
+  const origin = await bootHandshake({ authEnabled: false, user: null });
+  const s1 = egressLoaderSandbox(origin.window);
+  s1.load();
+  await s1.settle();
+  assert.strictEqual(egressCalls(s1).length, 1, 'demo-open visitor: the panel is requested');
+  assert.strictEqual(s1.rendered.length, 1);
+
+  for (const role of ['hrbp', 'pmo', 'employee']) {
+    const b = await bootHandshake({ authEnabled: true, user: { role } });
+    const s = egressLoaderSandbox(b.window);
+    s.load();
+    await s.settle();
+    assert.strictEqual(egressCalls(s).length, 0, `signed-in ${role}: zero requests (G-3 stays fixed)`);
+  }
+  const adminBoot = await bootHandshake({ authEnabled: true, user: { role: 'admin' } });
+  const s2 = egressLoaderSandbox(adminBoot.window);
+  s2.load();
+  await s2.settle();
+  assert.strictEqual(egressCalls(s2).length, 1, 'signed-in admin: one request');
+
+  const down = await bootHandshake(Error);
+  const s3 = egressLoaderSandbox(down.window);
+  s3.load();
+  await s3.settle();
+  assert.strictEqual(egressCalls(s3).length, 0, 'failed probe: fail closed');
 });
 
 // ================================================== employee.js welcome video

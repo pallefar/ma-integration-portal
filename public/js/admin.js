@@ -3164,15 +3164,21 @@ document.addEventListener('DOMContentLoaded', () => {
   function loadEgressPanel() {
     const settingsCard = settingsForm && settingsForm.closest ? settingsForm.closest('.card') : null;
     if (!settingsCard || !settingsCard.parentNode) return;
-    // G-3 (plan 13-14): ask only once the server-verified identity (transitions.js's
-    // /api/auth/me handshake) is known to be an admin session. A non-admin, an
-    // anonymous demo-open visitor and a failed/absent probe all mean "do not fetch" -
-    // the route is admin-only, so the request could only be a refused (403) response.
+    // G-3 (plan 13-14) + demo-open correction: ask only once the single
+    // /api/auth/me handshake (transitions.js) has settled, and only when the
+    // request cannot be a refused (403) response:
+    //   - auth is OFF (window.__portalAuthEnabled === false, the zero-install
+    //     demo-open bundle): nothing is refused, the card is part of the showcase;
+    //   - or the server-verified identity is an admin session.
+    // A signed-in non-admin, and a failed/absent probe with auth enabled
+    // (__portalAuthEnabled null/true with no admin), mean "do not fetch".
     if (!window.maAccessReady || typeof window.maAccessReady.then !== 'function') return;
     window.maAccessReady
       .then(() => {
         const user = window.__portalUser;
-        if (!user || user.role !== 'admin') return null;
+        const authOff = window.__portalAuthEnabled === false;
+        const isAdmin = !!user && user.role === 'admin';
+        if (!authOff && !isAdmin) return null;
         return fetch('/api/admin/egress');
       })
       .then((res) => (res && res.ok ? res.json() : null))
