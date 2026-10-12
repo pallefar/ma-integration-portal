@@ -132,9 +132,12 @@ document.addEventListener('DOMContentLoaded', () => {
           switcherContainer.title = isDemo ? 'Click to enter custom M&A setup' : 'Running on custom integration databases';
         }
 
-        const customMaCard = document.getElementById('admin-custom-ma-card');
-        if (customMaCard) {
-          customMaCard.style.display = isDemo ? 'none' : 'block';
+        // D-14-08 (c): the reset card keeps its demo/custom toggle, but only where the
+        // server grants the custom lane (waits for the access probe; absent map = as before).
+        if (typeof window.maCanReady === 'function') {
+          window.maCanReady('customLane').then(() => syncCustomMaCard(isDemo));
+        } else {
+          syncCustomMaCard(isDemo);
         }
 
         // Database migration badge UI synchronization
@@ -1939,6 +1942,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (switcherContainer) {
     switcherContainer.addEventListener('click', () => {
       if (typeof window.maCan === 'function' && !window.maCan('configWrite')) return; // D-11-02 (plan 11-07)
+      if (typeof window.maCan === 'function' && !window.maCan('customLane')) return; // D-14-08 (c)
       fetch('/api/settings')
         .then(res => res.json())
         .then(settings => {
@@ -2044,6 +2048,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnResetCustomMa) {
     btnResetCustomMa.addEventListener('click', () => {
       if (typeof window.maCan === 'function' && !window.maCan('configWrite')) return; // D-11-02 (plan 11-07)
+      if (typeof window.maCan === 'function' && !window.maCan('customLane')) return; // D-14-08 (c)
       if (!confirm("Are you sure you want to completely clear and reset your Custom M&A workspace? This will delete all custom employees, roadmaps, and registered Integration Leaders.")) return;
       
       fetch('/api/settings/new-ma', {
@@ -2127,6 +2132,7 @@ document.addEventListener('DOMContentLoaded', () => {
     dbMigrationForm.addEventListener('submit', (e) => {
       e.preventDefault();
       if (typeof window.maCan === 'function' && !window.maCan('configWrite')) return; // D-11-02 (plan 11-07)
+      if (typeof window.maCan === 'function' && !window.maCan('customLane')) return; // D-14-08 (c)
 
       const provider = migProviderSelect.value;
       const connectionDetails = {};
@@ -3012,6 +3018,41 @@ document.addEventListener('DOMContentLoaded', () => {
   } else {
     revealConfigTabs();
   }
+
+  // --- Custom-lane controls (D-14-08 c, PD-22) ---
+  // [security] The DEMO/CUSTOM pill, the custom-M&A reset card and the database-migration
+  // card post to routes that exist only for the demo store (14-07 refuses them for a
+  // deal-bound session and does not mount reset/migration in real mode). admin.html ships
+  // them hidden (`data-custom-lane-only`, inline display:none) so a real console never
+  // flashes them; they are revealed only once the server-computed `customLane` AND
+  // `configWrite` capabilities are both granted. With no access map (demo-open) both are
+  // true and the showcase console is exactly as before. The reset card ("mode") keeps its
+  // existing demo/custom toggle (syncCustomMaCard) and is never revealed here. Visibility
+  // is advisory UX; the server refusal stays the control, and the three handlers also
+  // return early without customLane.
+  function customLaneGranted() {
+    return typeof window.maCan !== 'function' || (window.maCan('customLane') && window.maCan('configWrite'));
+  }
+  function revealCustomLaneControls() {
+    const reveal = () => {
+      document.querySelectorAll('[data-custom-lane-only]').forEach((el) => {
+        const display = el.getAttribute('data-custom-lane-only');
+        if (display !== 'flex' && display !== 'block') return;
+        el.hidden = false;
+        el.style.display = display;
+      });
+    };
+    if (typeof window.maCanReady !== 'function') { reveal(); return Promise.resolve(); }
+    return Promise.all([window.maCanReady('customLane'), window.maCanReady('configWrite')]).then((granted) => {
+      if (granted[0] && granted[1]) reveal();
+    });
+  }
+  function syncCustomMaCard(isDemo) {
+    const card = document.getElementById('admin-custom-ma-card');
+    if (!card) return;
+    card.style.display = (!isDemo && customLaneGranted()) ? 'block' : 'none';
+  }
+  revealCustomLaneControls();
 
   // --- External services (egress switch) panel ---
   // [security] SAFE-06 / D-13-05 / PD-30 (plan 13-08): the only place an admin can

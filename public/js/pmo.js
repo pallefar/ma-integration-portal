@@ -158,10 +158,25 @@ document.addEventListener('DOMContentLoaded', () => {
   // which is admin-only. Hidden (not merely inert) for a role without configWrite.
   canReady('configWrite').then(ok => { if (!ok) hideSection(switcherContainer); });
 
+  // D-14-08 (c): the pill also posts to routes that exist only for the demo store (a real-deal
+  // console or a deal-bound session is refused). pmo.html ships it hidden
+  // (`data-custom-lane-only`); it is revealed only when the server grants BOTH `customLane` and
+  // `configWrite`. No access map (demo-open) = both true = as before.
+  function revealCustomLaneControls() {
+    return Promise.all([canReady('customLane'), canReady('configWrite')]).then(granted => {
+      if (granted[0] && granted[1] && switcherContainer) {
+        switcherContainer.hidden = false;
+        switcherContainer.style.display = 'flex';
+      }
+    });
+  }
+  revealCustomLaneControls();
+
   // Header switcher click event
   if (switcherContainer) {
     switcherContainer.addEventListener('click', () => {
       if (!canNow('configWrite')) return;
+      if (!canNow('customLane')) return; // D-14-08 (c)
       fetch('/api/settings')
         .then(res => res.json())
         .then(settings => {

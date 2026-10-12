@@ -21,7 +21,7 @@
         <div class="brand-divider"></div>
         <div class="brand-title" style="display: flex; align-items: center; gap: 0.75rem;">
           <span class="portal-badge" style="background: var(--te-dark-teal); color: white;">M&amp;A Integration</span>
-          <div id="demo-mode-switcher-container" style="display: flex; align-items: center; gap: 0.5rem; background: rgba(36, 76, 90, 0.05); padding: 0.25rem 0.65rem; border-radius: 20px; border: 1.2px dashed var(--te-orange); font-size: 0.75rem; font-weight: 700; cursor: pointer; transition: all 0.2s;" title="Click to toggle between Demo Mode and Custom M&amp;A Setup.">
+          <div id="demo-mode-switcher-container" data-custom-lane-only="flex" style="display: none; align-items: center; gap: 0.5rem; background: rgba(36, 76, 90, 0.05); padding: 0.25rem 0.65rem; border-radius: 20px; border: 1.2px dashed var(--te-orange); font-size: 0.75rem; font-weight: 700; cursor: pointer; transition: all 0.2s;" title="Click to toggle between Demo Mode and Custom M&amp;A Setup.">
             <span id="demo-switcher-indicator" style="width: 8px; height: 8px; border-radius: 50%; background: #10B981; display: inline-block;"></span>
             <span id="demo-switcher-text" style="color: var(--te-dark-teal);">DEMO MODE: ON</span>
           </div>
@@ -501,7 +501,7 @@
             </div>
 
             <!-- Custom M&A Virtualization Control Card -->
-            <div class="card card-glass" id="admin-custom-ma-card" style="margin-top: 1rem; border-left: 5px solid var(--te-orange); display: none;">
+            <div class="card card-glass" id="admin-custom-ma-card" data-custom-lane-only="mode" style="margin-top: 1rem; border-left: 5px solid var(--te-orange); display: none;">
               <div class="card-header">
                 <h2>Custom M&amp;A Workspace Controls</h2>
               </div>
@@ -519,7 +519,7 @@
             </div>
 
             <!-- Database Migration & Cloud Deployment Hub Card -->
-            <div class="card card-glass" id="admin-db-migration-card" style="margin-top: 1rem; border-left: 5px solid var(--te-dark-teal);">
+            <div class="card card-glass" id="admin-db-migration-card" data-custom-lane-only="block" style="margin-top: 1rem; border-left: 5px solid var(--te-dark-teal); display: none;">
               <div class="card-header" style="border-bottom: 1.5px solid rgba(36, 76, 90, 0.1); padding-bottom: 0.75rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center;">
                 <h2 style="margin: 0; color: var(--te-dark-teal); display: flex; align-items: center; gap: 0.5rem; font-size: 1.25rem;">
                   <span>📊</span> Database Migration Hub

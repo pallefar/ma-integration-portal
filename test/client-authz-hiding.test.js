@@ -1688,10 +1688,11 @@ test('WR-C06: every capability key the client asks about is a key the server act
   await withServer(async (base) => {
     const served = new Set(Object.keys((await me(base, fx.cookie('ah-admin'))).json.access));
     // the served map is exactly the read probes + the named write capabilities
-    assert.deepStrictEqual([...served].sort(), READ_KEYS.concat('configWrite', 'helpdesk', 'timeTravel').sort());
+    // Phase 14 / 14-08 (D-14-08 c) AMENDMENT: the served set gains `customLane` (the custom-lane controls' capability)
+    assert.deepStrictEqual([...served].sort(), READ_KEYS.concat('configWrite', 'helpdesk', 'timeTravel', 'customLane').sort());
     const used = clientCapabilityKeys();
     assert.ok(used.size >= 12, `expected the client to use the access map widely (found ${used.size} keys)`);
-    for (const k of ['roster', 'configWrite', 'helpdesk', 'timeTravel', 'assessmentInstances', 'dd', 'org', 'tasks']) {
+    for (const k of ['roster', 'configWrite', 'helpdesk', 'timeTravel', 'customLane', 'assessmentInstances', 'dd', 'org', 'tasks']) {
       assert.ok(used.has(k), `sanity: the client uses ${k}`);
     }
     for (const [k, files] of used) {
