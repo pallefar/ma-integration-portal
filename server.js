@@ -588,6 +588,23 @@ if (!dbFiles.IS_REAL_MODE && process.env.MA_DEMO_SENT_EMAILS_DIR) {
   }));
 }
 
+// [security] D-14-04 / PD-7: the media sibling of the mount above. When a dev/demo
+// host (or a test) points the DEMO lane's media library somewhere other than
+// <repo>/public/uploads (MA_DEMO_MEDIA_DIR), those files stay reachable at their
+// legacy /uploads/<ms>_<name> URLs. The /uploads/slides registrations earlier in this
+// file are terminal for that subtree, so it can never be served from here; a name
+// that is not in the override directory falls through to the public static handler
+// (hand-placed files in public/uploads). Never mounted in real-deal mode. Unset
+// (every production and showcase host) -> no mount, byte-for-byte legacy.
+if (!dbFiles.IS_REAL_MODE && process.env.MA_DEMO_MEDIA_DIR) {
+  app.use('/uploads', express.static(require('./db/dealFiles').demoLaneDir('media'), {
+    index: false,
+    redirect: false,
+    dotfiles: 'deny',
+    fallthrough: true,
+  }));
+}
+
 // Long-cache versioned static assets (JS/CSS/images already carry ?v= busting);
 // always revalidate HTML so users never get a stale page pointing at old assets.
 app.use(express.static(path.join(__dirname, 'public'), {
@@ -3865,6 +3882,14 @@ app.get('/api/media', (req, res) => {
 });
 
 app.post('/api/media', (req, res) => {
+  // [security] D-14-01 / PD-13: the file lane follows the RESOLVED STORE. A
+  // deal-bound request keeps its media in that deal's file store (every mode); the
+  // demo store keeps the legacy public/uploads layout (outside real mode only); in
+  // real-deal mode a request that did not resolve to a deal is refused BEFORE the
+  // payload is judged or anything is written, with a fixed body that carries no
+  // `conflict` key (the client's conflict dialog keys on `conflict: true`).
+  const lane = dealFiles.fileLane(req.dealContext);
+  if (lane.lane === 'refused') return res.status(409).json(dealFiles.DEAL_REQUIRED_BODY);
   const db = readDb();
   db.media = db.media || [];
   // VAL-01: presence is now owned exclusively by validators/cms.js's MediaUploadSchema.
@@ -3874,19 +3899,41 @@ app.post('/api/media', (req, res) => {
   // stored — final extension AND declared type AND magic bytes AND <= 10 MiB decoded
   // (lib/slideUpload.js checkMediaUpload). The verdict is reached BEFORE any fs call:
   // a refusal creates nothing, not even the directory. Fixed bodies, never echoing input.
-  const verdict = slideUpload.checkMediaUpload({ fileName, fileData, declaredType: kind });
+  // Phase 14 (D-14-04): the same single verdict also judges the LANE quota
+  // (MA_MEDIA_QUOTA_MB) over the lane's own directory, so one deal (or the demo lane)
+  // can never fill another's disk; the stored name of a deal file is server-minted
+  // (media_<id>.<ext>) and its record carries no original file name (D-14-02).
+  const verdict = slideUpload.checkMediaUpload({ fileName, fileData, declaredType: kind }, {
+    dir: lane.lane === 'deal' ? dbFiles.dealFilesDir(lane.dealId, 'media') : dealFiles.demoLaneDir('media'),
+  });
   if (!verdict.ok) return res.status(verdict.status).json(verdict.body);
+  let publishedDealFile = null; // the deal-lane file name THIS request published
+  let publishedDemoPath = null; // the demo-lane path THIS request wrote
   try {
-    const uploadDir = path.join(__dirname, 'public', 'uploads');
-    if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
-    const safeName = verdict.safeName;
-    const stored = `${Date.now()}_${safeName}`;
-    fs.writeFileSync(path.join(uploadDir, stored), verdict.buffer);
-    const item = { id: newId('media'), fileName: safeName, kind: verdict.mime, url: `/uploads/${stored}`, timestamp: new Date().toISOString() };
+    let item;
+    if (lane.lane === 'deal') {
+      const mediaId = newId('media');
+      const storedName = `${mediaId}.${verdict.ext}`;
+      const writtenFile = dealFiles.writeDealFile(lane.dealId, 'media', storedName, verdict.buffer);
+      publishedDealFile = storedName;
+      item = { id: mediaId, kind: verdict.mime, url: `/api/files/media/${storedName}`, fileBytes: writtenFile.bytes, fileSha256: writtenFile.sha256, timestamp: new Date().toISOString() };
+    } else {
+      const uploadDir = dealFiles.demoLaneDir('media');
+      if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+      const safeName = verdict.safeName;
+      const stored = `${Date.now()}_${safeName}`;
+      publishedDemoPath = path.join(uploadDir, stored);
+      fs.writeFileSync(publishedDemoPath, verdict.buffer);
+      item = { id: newId('media'), fileName: safeName, kind: verdict.mime, url: `/uploads/${stored}`, timestamp: new Date().toISOString() };
+    }
     db.media.push(item);
     writeDb(db);
     res.json({ success: true, media: item });
   } catch (e) {
+    // [security] T-14-35: a record that was not written must not leave the file this
+    // request published (it would count against the lane quota and no record names it).
+    if (publishedDealFile) dealFiles.unlinkDealFile(lane.dealId, 'media', publishedDealFile);
+    if (publishedDemoPath) { try { fs.unlinkSync(publishedDemoPath); } catch (unlinkErr) { /* never written / already gone */ } }
     // [security] D-06/CONC-01: writeDb() contention must still 503 through
     // the central middleware here — the surrounding fs work (mkdir/write
     // file) keeps its existing generic handling for every other failure.
@@ -3900,18 +3947,34 @@ app.post('/api/media', (req, res) => {
 });
 
 app.delete('/api/media/:id', (req, res) => {
+  // [security] D-14-01: same lane rule as the upload — in real mode a request that
+  // did not resolve to a deal is refused before any read, with the fixed body.
+  const lane = dealFiles.fileLane(req.dealContext);
+  if (lane.lane === 'refused') return res.status(409).json(dealFiles.DEAL_REQUIRED_BODY);
   const db = readDb();
   const item = (db.media || []).find(m => m.id === req.params.id);
-  if (item && item.url) {
-    // [security] Phase 13 quick (13-QUICK-media): the stored url is data, never a
-    // path. Only a regular file DIRECTLY inside public/uploads/ is unlinked — not
-    // the slides subtree (those have their own lifecycle), nothing reached by
-    // `..`, separators or a symlink; any other url just drops the record.
-    const p = slideUpload.resolveMediaFile(item.url, path.join(__dirname, 'public', 'uploads'));
-    try { if (p && fs.lstatSync(p).isFile()) fs.unlinkSync(p); } catch (e) { /* absent / raced — ignore */ }
-  }
+  // [security] D-14-04: the RECORD goes first. A record write that fails (busy 503)
+  // leaves the record AND its file, so a retry finds both; the reverse order could
+  // leave a listed record whose file is already gone.
   db.media = (db.media || []).filter(m => m.id !== req.params.id);
   writeDb(db);
+  if (item && typeof item.url === 'string' && item.url) {
+    // [security] Phase 13 quick (13-QUICK-media), per lane (Phase 14): the stored url is
+    // data, never a path. Deal lane: only a url that is exactly /api/files/media/<minted
+    // name> (dealFiles.isFileName) is unlinked, through unlinkDealFile (regular file
+    // directly in the deal's kind directory). Demo lane: only what resolveMediaFile names
+    // DIRECTLY inside the demo lane directory (not the slides subtree, nothing reached by
+    // `..`, separators, a Windows alias or a device), and only a regular file. Any other
+    // url just drops the record.
+    if (lane.lane === 'deal') {
+      const mediaUrlPrefix = '/api/files/media/';
+      const storedName = item.url.startsWith(mediaUrlPrefix) ? item.url.slice(mediaUrlPrefix.length) : '';
+      if (dealFiles.isFileName('media', storedName)) dealFiles.unlinkDealFile(lane.dealId, 'media', storedName);
+    } else {
+      const p = slideUpload.resolveMediaFile(item.url, dealFiles.demoLaneDir('media'));
+      try { if (p && fs.lstatSync(p).isFile()) fs.unlinkSync(p); } catch (e) { /* absent / raced — ignore */ }
+    }
+  }
   res.json({ success: true, message: 'Media deleted.' });
 });
 

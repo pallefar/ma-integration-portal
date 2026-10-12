@@ -222,6 +222,10 @@ process.env.MA_RUNTIME_DB_PATH = path.join(TMP_DIR, 'runtime.db');
 process.env.MA_DEMO_DB_PATH = path.join(TMP_DIR, 'demo.db');
 process.env.MA_DEALS_DIR = path.join(TMP_DIR, 'deals');
 process.env.MA_AUDIT_DB_PATH = path.join(TMP_DIR, 'audit.db');
+// Phase 14 (14-03, D-14-04): the demo media lane writes under this temp directory,
+// never the checkout's public/uploads (the media probe below publishes a file before
+// its record write is contended).
+process.env.MA_DEMO_MEDIA_DIR = path.join(TMP_DIR, 'media');
 
 const { runMigration } = require('../scripts/migrate-db-json-to-sqlite.js');
 const SOURCE_PATH = path.join(__dirname, '..', 'db.json');
@@ -380,8 +384,9 @@ test('busy-503-contract (live contention): three routes — one plain sync write
     // Phase 13 quick (13-QUICK-media): POST /api/media now stores only
     // png/jpg/jpeg/webp/pdf (extension AND declared type AND magic bytes), so
     // the probe is a minimal VALID 1x1 PNG — a refusal here would 415 before
-    // the filesystem/writeDb work this contract exercises. The stored file is
-    // removed by the `finally` below (name contains 'busy-503-contract-probe').
+    // the filesystem/writeDb work this contract exercises. The file is published to
+    // the temp MA_DEMO_MEDIA_DIR before the contended record write and removed again
+    // by the route (asserted right after the 503 below).
     const PROBE_PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     const mediaRes = await fetch(`http://127.0.0.1:${port}/api/media`, {
       method: 'POST',
@@ -389,6 +394,12 @@ test('busy-503-contract (live contention): three routes — one plain sync write
       body: JSON.stringify({ fileName: 'busy-503-contract-probe.png', fileData: `data:image/png;base64,${PROBE_PNG_B64}` }),
     });
     await assertBusy503('POST /api/media (sync, Task-1-patched catch)', mediaRes);
+    // 14-03 (T-14-35): the record write that was contended must not leave the file
+    // this request published — and the suite never wrote the checkout's public/uploads.
+    const probeLeftovers = fs.existsSync(process.env.MA_DEMO_MEDIA_DIR)
+      ? fs.readdirSync(process.env.MA_DEMO_MEDIA_DIR).filter((f) => f.includes('busy-503-contract-probe'))
+      : [];
+    assert.deepStrictEqual(probeLeftovers, [], 'a contended media record write leaves no probe file in the temp media directory');
 
     await childExited;
   } finally {
@@ -402,15 +413,6 @@ test('busy-503-contract (live contention): three routes — one plain sync write
     if (child.exitCode === null && !child.killed) {
       try { child.kill(); } catch (e) { /* ignore */ }
     }
-    // Best-effort cleanup of the file POST /api/media wrote to disk before
-    // hitting the contended writeDb() call — public/uploads/ is gitignored,
-    // but tidy up regardless.
-    const uploadsDir = path.join(__dirname, '..', 'public', 'uploads');
-    try {
-      for (const f of fs.readdirSync(uploadsDir)) {
-        if (f.includes('busy-503-contract-probe')) fs.unlinkSync(path.join(uploadsDir, f));
-      }
-    } catch (e) { /* ignore */ }
   }
 });
 
