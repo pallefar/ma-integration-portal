@@ -206,6 +206,96 @@ test('panel renders effective state from a snapshot and posts only changed keys,
   assert.strictEqual(status.attrs['data-i18n'], 'admin.egress.saved');
 });
 
+// ====================================== admin.js panel: identity gate (G-3)
+// Gap G-3 (plan 13-14): loadEgressPanel() used to request GET /api/admin/egress
+// on every /admin.html load, so every non-admin page load raised a refused (403)
+// response - against the Phase 11 "no refused responses on page load" contract.
+// The request is now made only once the server-verified identity
+// (window.maAccessReady -> window.__portalUser, set by transitions.js's
+// /api/auth/me handshake) says role === 'admin'. Missing / failed identity
+// (demo-open anonymous visitor, failed probe) means "do not fetch".
+function egressLoaderSandbox(win) {
+  const fetched = [];
+  const rendered = [];
+  const card = makeEl('settings-card', null);
+  const host = makeEl('host', null);
+  host.insertBefore = (c) => host.appendChild(c);
+  card.parentNode = host;
+  const registry = {};
+  const sandbox = {
+    console: { error() {}, log() {}, warn() {} },
+    Promise,
+    window: win,
+    settingsForm: { closest: () => card },
+    document: {
+      createElement: (tag) => { const e = makeEl('', registry); e.tag = tag; return e; },
+      getElementById: (id) => registry[id] || null,
+    },
+    fetch: (url, init) => {
+      fetched.push({ url: String(url), init });
+      const snap = { mode: 'real', defaults: {}, stored: {}, effective: { gemini: false, huggingface: false, youtube: false } };
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(snap) });
+    },
+    renderEgressPanel: (panel, snapshot) => { rendered.push(snapshot); },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(`${extractBlock(ADMIN_SRC, 'function loadEgressPanel(')};\n;__exports = { loadEgressPanel };`, sandbox);
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+  return { load: sandbox.__exports.loadEgressPanel, fetched, rendered, settle };
+}
+
+const egressCalls = (s) => s.fetched.filter((f) => f.url === '/api/admin/egress');
+
+test('G-3: a non-admin identity never requests /api/admin/egress (zero refused responses on page load)', async () => {
+  for (const role of ['employee', 'hrbp', 'pmo', 'weird-role', undefined, null, '']) {
+    const s = egressLoaderSandbox({ __portalUser: { role }, maAccessReady: Promise.resolve() });
+    s.load();
+    await s.settle();
+    assert.strictEqual(egressCalls(s).length, 0, `role ${JSON.stringify(role)}: no GET /api/admin/egress`);
+    assert.strictEqual(s.rendered.length, 0, `role ${JSON.stringify(role)}: no panel built`);
+  }
+});
+
+test('G-3: an admin identity issues exactly one GET /api/admin/egress and still renders the panel', async () => {
+  const s = egressLoaderSandbox({ __portalUser: { role: 'admin' }, maAccessReady: Promise.resolve() });
+  s.load();
+  await s.settle();
+  assert.strictEqual(egressCalls(s).length, 1, 'exactly one request');
+  assert.strictEqual(s.rendered.length, 1, 'panel rendered from the snapshot');
+  assert.deepStrictEqual(s.rendered[0].effective, { gemini: false, huggingface: false, youtube: false });
+});
+
+test('G-3: a missing or failed identity fails closed - no request (demo-open anonymous, failed /api/auth/me probe)', async () => {
+  // built lazily: a pre-rejected promise must not sit unhandled while earlier rows run
+  const variants = {
+    'no __portalUser (auth off / demo-open anonymous / probe failed)': () => ({ maAccessReady: Promise.resolve() }),
+    '__portalUser null': () => ({ __portalUser: null, maAccessReady: Promise.resolve() }),
+    'no maAccessReady helper on the page': () => ({ __portalUser: { role: 'admin' } }),
+    'maAccessReady never settles': () => ({ maAccessReady: new Promise(() => {}) }),
+    'maAccessReady rejects': () => ({ maAccessReady: Promise.reject(new Error('probe failed')) }),
+  };
+  for (const [label, makeWin] of Object.entries(variants)) {
+    const s = egressLoaderSandbox(makeWin());
+    s.load();
+    await s.settle();
+    assert.strictEqual(egressCalls(s).length, 0, `${label}: no GET /api/admin/egress`);
+  }
+});
+
+test('G-3: the request waits for identity resolution - it is not raced, and fires only after role admin is known', async () => {
+  let resolveReady;
+  const ready = new Promise((r) => { resolveReady = r; });
+  const win = { maAccessReady: ready };
+  const s = egressLoaderSandbox(win);
+  s.load();
+  await s.settle();
+  assert.strictEqual(egressCalls(s).length, 0, 'nothing sent while identity is unresolved');
+  win.__portalUser = { role: 'admin' };
+  resolveReady();
+  await s.settle();
+  assert.strictEqual(egressCalls(s).length, 1, 'one request once the admin identity resolved');
+});
+
 // ================================================== employee.js welcome video
 function videoSandbox(settingsAnswer, initial) {
   const registry = {};
