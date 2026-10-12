@@ -3926,16 +3926,28 @@ app.delete('/api/media/:id', (req, res) => {
   if (lane.lane === 'refused') return res.status(409).json(dealFiles.DEAL_REQUIRED_BODY);
   const db = readDb();
   const item = (db.media || []).find(m => m.id === req.params.id);
-  if (item && item.url) {
-    // [security] Phase 13 quick (13-QUICK-media): the stored url is data, never a
-    // path. Only a regular file DIRECTLY inside public/uploads/ is unlinked — not
-    // the slides subtree (those have their own lifecycle), nothing reached by
-    // `..`, separators or a symlink; any other url just drops the record.
-    const p = slideUpload.resolveMediaFile(item.url, path.join(__dirname, 'public', 'uploads'));
-    try { if (p && fs.lstatSync(p).isFile()) fs.unlinkSync(p); } catch (e) { /* absent / raced — ignore */ }
-  }
+  // [security] D-14-04: the RECORD goes first. A record write that fails (busy 503)
+  // leaves the record AND its file, so a retry finds both; the reverse order could
+  // leave a listed record whose file is already gone.
   db.media = (db.media || []).filter(m => m.id !== req.params.id);
   writeDb(db);
+  if (item && typeof item.url === 'string' && item.url) {
+    // [security] Phase 13 quick (13-QUICK-media), per lane (Phase 14): the stored url is
+    // data, never a path. Deal lane: only a url that is exactly /api/files/media/<minted
+    // name> (dealFiles.isFileName) is unlinked, through unlinkDealFile (regular file
+    // directly in the deal's kind directory). Demo lane: only what resolveMediaFile names
+    // DIRECTLY inside the demo lane directory (not the slides subtree, nothing reached by
+    // `..`, separators, a Windows alias or a device), and only a regular file. Any other
+    // url just drops the record.
+    if (lane.lane === 'deal') {
+      const mediaUrlPrefix = '/api/files/media/';
+      const storedName = item.url.startsWith(mediaUrlPrefix) ? item.url.slice(mediaUrlPrefix.length) : '';
+      if (dealFiles.isFileName('media', storedName)) dealFiles.unlinkDealFile(lane.dealId, 'media', storedName);
+    } else {
+      const p = slideUpload.resolveMediaFile(item.url, dealFiles.demoLaneDir('media'));
+      try { if (p && fs.lstatSync(p).isFile()) fs.unlinkSync(p); } catch (e) { /* absent / raced — ignore */ }
+    }
+  }
   res.json({ success: true, message: 'Media deleted.' });
 });
 
