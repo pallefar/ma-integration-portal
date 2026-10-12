@@ -415,3 +415,115 @@ test('media-upload-safety (g): delete containment — a record whose url is a tr
     assert.ok(Buffer.compare(fs.readFileSync(linkTarget), PNG) === 0, 'and its target is untouched');
   }
 });
+
+// ---- Phase 14 (D-14-04): lanes, quota, deletes ----------------------------------
+// Plan 14-03 EXTENDS the contract above (the rows above are untouched): the per-deal
+// destination, the per-lane quota (`MA_MEDIA_QUOTA_MB`, 413 `media-quota-exceeded`),
+// lane routing (deal store / demo lane / real-mode 409) and record-then-file deletes.
+// Rows that need MA_DEMO_MEDIA_DIR, MA_MEDIA_QUOTA_MB or MA_MODE=real boot CHILD
+// servers through test/helpers/deal-files-server.js on throwaway MA_* paths; the
+// in-process app above keeps its unset-override demo-store contract.
+const { startFilesServer } = require('./helpers/deal-files-server');
+
+const QUOTA_REFUSED = { error: 'The media library is full.', code: 'media-quota-exceeded' };
+const DEAL_REQUIRED = { error: 'Choose a deal first: files are kept with a deal.', dealRequired: true };
+const P14_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'gsd-media-p14-'));
+const p14Started = [];
+
+test.after(async () => {
+  for (const s of p14Started) { try { await s.stop(); } catch (e) { /* best effort */ } }
+  try { fs.rmSync(P14_ROOT, { recursive: true, force: true }); } catch (e) { /* best effort */ }
+});
+
+/** Start (once per label) a child server under P14_ROOT/<label>; `makeEnv(dir)` returns its extra MA_* env. */
+const p14Memo = new Map();
+function p14Server(label, mode, makeEnv) {
+  if (!p14Memo.has(label)) {
+    const dir = path.join(P14_ROOT, label);
+    fs.mkdirSync(dir, { recursive: true });
+    const env = makeEnv ? makeEnv(dir) : {};
+    p14Memo.set(label, startFilesServer({ dir, mode, env }).then((s) => { s.root = dir; p14Started.push(s); return s; }));
+  }
+  return p14Memo.get(label);
+}
+// The dev child most rows share: its own demo lane dir and a 1 MB media quota (the
+// 10 MiB size verdict precedes the quota verdict, so the refusal rows are unaffected).
+const devLaneDir = (dir) => path.join(dir, 'lane', 'media');
+const devServer = () => p14Server('dev', 'dev', (dir) => ({ MA_DEMO_MEDIA_DIR: devLaneDir(dir), MA_MEDIA_QUOTA_MB: '1' }));
+
+/** `name:size` listing of a directory, sorted (null = no such directory). */
+function dirListing(dir) {
+  try { return fs.readdirSync(dir).sort().map((n) => `${n}:${fs.statSync(path.join(dir, n)).size}`); } catch (e) { return null; }
+}
+const dealMediaDir = (s, which) => path.join(s.dealsDir, `${s.dealIds[which]}.files`, 'media');
+const mediaPost = (s, token, body) => s.request('/api/media', { method: 'POST', token, body });
+const sizedPng = (bytes) => Buffer.concat([PNG.subarray(0, 8), Buffer.alloc(bytes - 8)]);
+
+// ------------------------------------------------------------ Task 1: the tracer ---
+test('media-upload-safety (P14 unit): checkMediaUpload(input, { dir, quotaBytes }) judges the lane quota AFTER the type and size verdicts; one-argument verdicts are unchanged', () => {
+  const dir = fs.mkdtempSync(path.join(P14_ROOT, 'quota-unit-'));
+  fs.writeFileSync(path.join(dir, 'existing.png'), Buffer.alloc(Math.floor(0.9 * MIB)));
+  const png = (bytes) => dataUrl('image/png', sizedPng(bytes));
+  const opts = { dir, quotaBytes: MIB };
+
+  const full = slideUpload.checkMediaUpload({ fileName: 'a.png', fileData: png(Math.floor(0.2 * MIB)) }, opts);
+  assert.strictEqual(full.ok, false);
+  assert.strictEqual(full.status, 413);
+  assert.deepStrictEqual(full.body, QUOTA_REFUSED);
+  assert.deepStrictEqual(slideUpload.MEDIA_REFUSALS.quota, QUOTA_REFUSED);
+
+  assert.strictEqual(slideUpload.checkMediaUpload({ fileName: 'a.png', fileData: png(Math.floor(0.2 * MIB)) }).ok, true, 'one argument: no quota is judged');
+  assert.strictEqual(slideUpload.checkMediaUpload({ fileName: 'a.png', fileData: png(Math.floor(0.05 * MIB)) }, opts).ok, true, 'under the quota');
+
+  const svg = slideUpload.checkMediaUpload({ fileName: 'a.svg', fileData: dataUrl('image/svg+xml', SVG) }, opts);
+  assert.strictEqual(svg.status, 415);
+  assert.deepStrictEqual(svg.body, TYPE_REFUSED, 'the type verdict precedes the quota verdict');
+  const big = slideUpload.checkMediaUpload({ fileName: 'a.png', fileData: png(10 * MIB + 1) }, { dir, quotaBytes: 1 });
+  assert.strictEqual(big.status, 413);
+  assert.deepStrictEqual(big.body, TOO_LARGE, 'the size verdict precedes the quota verdict');
+
+  assert.deepStrictEqual(slideUpload.MEDIA_REFUSALS.type, TYPE_REFUSED);
+  assert.deepStrictEqual(slideUpload.MEDIA_REFUSALS.tooLarge, TOO_LARGE);
+  assert.strictEqual(typeof slideUpload.mediaQuotaBytes(), 'number');
+  assert.ok(slideUpload.mediaQuotaBytes() > 0);
+});
+
+test('media-upload-safety (P14 tracer): an admin bound to deal A stores a PNG in the deal store, the record carries no original name, and the gated route serves it sandboxed', async () => {
+  const s = await devServer();
+  const dir = dealMediaDir(s, 'A');
+  assert.strictEqual(dirListing(dir), null, 'deal A has no media directory yet');
+
+  const r = await mediaPost(s, 'adminA', { fileName: 'logo.png', fileData: dataUrl('image/png', PNG) });
+  assert.strictEqual(r.status, 200, r.text);
+  assert.strictEqual(r.body.success, true);
+  const m = r.body.media;
+  assert.deepStrictEqual(Object.keys(m).sort(), ['fileBytes', 'fileSha256', 'id', 'kind', 'timestamp', 'url']);
+  assert.match(m.url, /^\/api\/files\/media\/media_[a-z0-9]+\.png$/);
+  const name = path.basename(m.url);
+  assert.strictEqual(name, `${m.id}.png`, 'the stored name is the record id + extension');
+  assert.strictEqual(m.kind, 'image/png');
+  assert.strictEqual(m.fileBytes, PNG.length);
+  assert.strictEqual(m.fileSha256, crypto.createHash('sha256').update(PNG).digest('hex'));
+  assert.ok(Buffer.compare(fs.readFileSync(path.join(dir, name)), PNG) === 0, 'the stored bytes are the decoded upload');
+  assert.deepStrictEqual(fs.readdirSync(dir), [name], 'nothing else (no temp file) is left in the kind directory');
+  assert.strictEqual(dirListing(devLaneDir(s.root)), null, 'the demo lane directory was not touched');
+
+  const served = await s.request(m.url, { token: 'adminA' });
+  assert.strictEqual(served.status, 200);
+  assert.strictEqual(served.headers['content-type'], 'image/png');
+  assert.strictEqual(served.headers['content-security-policy'], slideUpload.SLIDE_SANDBOX_CSP);
+  assert.strictEqual(served.headers['x-content-type-options'], 'nosniff');
+  assert.strictEqual(served.headers['cache-control'], 'no-store');
+  assert.ok(Buffer.compare(served.buffer, PNG) === 0);
+
+  // D-14-02 / PD-12: the original file name is nowhere.
+  const list = await s.request('/api/media', { token: 'adminA' });
+  assert.strictEqual(list.status, 200);
+  assert.ok(list.body.some((x) => x.id === m.id), 'the record is listed in deal A');
+  const audit = await s.request(`/api/admin/audit?deal=${s.dealIds.A}&limit=500`, { token: 'admin' });
+  assert.strictEqual(audit.status, 200);
+  assert.ok(audit.text.includes(m.id), 'the record write reached the deal audit trail (positive control)');
+  for (const [label, text] of [['response', r.text], ['list', list.text], ['file headers', served.rawHeaders.join('\n')], ['audit', audit.text], ['url', m.url]]) {
+    assert.ok(!/logo/i.test(text), `the original file name must not appear in the ${label}`);
+  }
+});
