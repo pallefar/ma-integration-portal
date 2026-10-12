@@ -567,6 +567,23 @@ if (!dbFiles.IS_REAL_MODE && process.env.MA_DEMO_SENT_EMAILS_DIR) {
   }));
 }
 
+// [security] D-14-04 / PD-7: the media sibling of the mount above. When a dev/demo
+// host (or a test) points the DEMO lane's media library somewhere other than
+// <repo>/public/uploads (MA_DEMO_MEDIA_DIR), those files stay reachable at their
+// legacy /uploads/<ms>_<name> URLs. The /uploads/slides registrations earlier in this
+// file are terminal for that subtree, so it can never be served from here; a name
+// that is not in the override directory falls through to the public static handler
+// (hand-placed files in public/uploads). Never mounted in real-deal mode. Unset
+// (every production and showcase host) -> no mount, byte-for-byte legacy.
+if (!dbFiles.IS_REAL_MODE && process.env.MA_DEMO_MEDIA_DIR) {
+  app.use('/uploads', express.static(require('./db/dealFiles').demoLaneDir('media'), {
+    index: false,
+    redirect: false,
+    dotfiles: 'deny',
+    fallthrough: true,
+  }));
+}
+
 // Long-cache versioned static assets (JS/CSS/images already carry ?v= busting);
 // always revalidate HTML so users never get a stale page pointing at old assets.
 app.use(express.static(path.join(__dirname, 'public'), {
@@ -3903,6 +3920,10 @@ app.post('/api/media', (req, res) => {
 });
 
 app.delete('/api/media/:id', (req, res) => {
+  // [security] D-14-01: same lane rule as the upload — in real mode a request that
+  // did not resolve to a deal is refused before any read, with the fixed body.
+  const lane = dealFiles.fileLane(req.dealContext);
+  if (lane.lane === 'refused') return res.status(409).json(dealFiles.DEAL_REQUIRED_BODY);
   const db = readDb();
   const item = (db.media || []).find(m => m.id === req.params.id);
   if (item && item.url) {

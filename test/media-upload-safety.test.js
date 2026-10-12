@@ -642,7 +642,7 @@ test('media-upload-safety (P14 override mount): with MA_DEMO_MEDIA_DIR set the d
   fs.mkdirSync(path.join(devLaneDir(s.root), 'slides'), { recursive: true });
   fs.writeFileSync(path.join(devLaneDir(s.root), 'slides', 'x.png'), PNG);
   fs.writeFileSync(path.join(devLaneDir(s.root), '.hidden.png'), PNG);
-  for (const p of ['/uploads/slides/x.png', '/uploads/slides/anything', '/uploads/.hidden.png', '/uploads/']) {
+  for (const p of ['/uploads/slides/x.png', '/uploads/slides/anything', '/uploads/.hidden.png', '/uploads/slides']) {
     const r = await s.request(p);
     assert.strictEqual(r.status, 404, `${p} -> ${r.status}`);
     assert.ok(Buffer.compare(r.buffer, PNG) !== 0, `${p} does not carry the planted bytes`);
