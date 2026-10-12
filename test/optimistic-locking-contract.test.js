@@ -1749,8 +1749,9 @@ test('optimistic-locking-contract (44, structural): all seven in-scope DELETE ro
 // as "not custom" — `db.settings.demoMode === false` is false when the field
 // is undefined) — a suite that only ever exercised the demo lane would pass
 // while every real-deal (demoMode:false) write on RAID/tasks/synergies
-// stayed unprotected (09-RESEARCH.md Pitfall 7). Each case below toggles
-// demoMode:false via POST /api/settings BEFORE creating its fixture, so the
+// stayed unprotected (09-RESEARCH.md Pitfall 7). Each case below switches
+// demoMode:false (through the store API since D-14-08 c refused the HTTP write
+// inside a deal - see enableCustomMode) BEFORE creating its fixture, so the
 // SAME route under test (POST /api/raid etc.) resolves through the custom*
 // lane, then confirms — by reading the deal's own SQLite file directly, not
 // just via the API — that the row physically lives in the custom* table and
@@ -1763,9 +1764,51 @@ function dealTableRow(dealId, table, id) {
   return row ? JSON.parse(row.data) : undefined;
 }
 
-async function enableCustomMode(base, token) {
+function sha256OfFile(p) {
+  try { return require('crypto').createHash('sha256').update(fs.readFileSync(p)).digest('hex'); } catch (e) { return null; }
+}
+function dealDbFingerprint(dealId) {
+  const p = dbFiles.dealDbPath(dealId);
+  return { db: sha256OfFile(p), wal: sha256OfFile(`${p}-wal`) };
+}
+
+// D-14-08 (c) / B-2 (plan 14-07): the HTTP lane switch `POST /api/settings
+// { demoMode: false }` is refused inside a real deal (it flipped the deal onto
+// empty custom lanes, R3 F-3). The refusal is proven once here, with the deal's
+// database file byte-identical, and the deal is then put on the custom lanes
+// through the store API - exactly the state the old handler produced
+// (settings.demoMode = false, customSettings when absent) - so every custom*
+// table / version / 409 assertion of the three dual-lane tests is unchanged.
+async function enableCustomMode(base, token, dealId) {
+  // A first request on a freshly created deal merely opens its connection (which
+  // creates an empty -wal sidecar); warm that with a read so the fingerprint
+  // below measures only what the refused write does.
+  const warm = await fetch(`${base}/api/settings`, { headers: { Cookie: cookieHeader(token) } });
+  assert.strictEqual(warm.status, 200, 'the deal-bound admin can read settings (connection warm-up)');
+  await warm.text();
+  const before = dealDbFingerprint(dealId);
   const res = await postJSON(base, '/api/settings', token, { demoMode: false });
-  assert.strictEqual(res.status, 200, 'POST /api/settings {demoMode:false} must succeed for the dual-lane fixture setup');
+  assert.strictEqual(res.status, 403, 'POST /api/settings {demoMode:false} by a deal-bound admin must be refused');
+  assert.deepStrictEqual(
+    await res.json(),
+    { error: 'This showcase-only feature is unavailable inside a real deal.' },
+    'the refusal is the exact demo-only body'
+  );
+  assert.deepStrictEqual(dealDbFingerprint(dealId), before, 'the refused write left the deal database (+ -wal) byte-identical');
+
+  const dbPath = dbFiles.dealDbPath(dealId);
+  const conn = store.getOrOpenConnection(dbPath, dbFiles.DEAL_SCHEMA_PATH);
+  store.runWithDb({
+    conn, kind: 'deal', dealId, dbPath,
+    actor: { username: 'admin', role: 'admin', sessionId: 'sess_fixture_admin' },
+    request: { method: 'TEST', path: '/api/settings', ip: null },
+  }, () => {
+    const db = store.readDb();
+    db.settings = db.settings || {};
+    db.settings.demoMode = false;
+    if (!db.customSettings) db.customSettings = { demoMode: false };
+    store.writeDb(db);
+  });
 }
 
 test('optimistic-locking-contract (Part 3, dual-lane 1): in custom (demoMode:false) mode, a stale-version RAID update returns 409 and a current-version update advances the version by exactly one — and the row lives in customRaidEntries, never raidEntries', async () => {
@@ -1775,7 +1818,7 @@ test('optimistic-locking-contract (Part 3, dual-lane 1): in custom (demoMode:fal
     const base = `http://127.0.0.1:${port}`;
     const deal = makeDeal('deal_olcdual1');
     const token = newSession('admin', 'admin'); bindDeal(token, deal.id);
-    await enableCustomMode(base, token);
+    await enableCustomMode(base, token, deal.id);
 
     const createRes = await postJSON(base, '/api/raid', token, { title: 'Custom-lane fixture', type: 'risk', severity: 'medium' });
     assert.strictEqual(createRes.status, 201);
@@ -1807,7 +1850,7 @@ test('optimistic-locking-contract (Part 3, dual-lane 2): in custom (demoMode:fal
     const base = `http://127.0.0.1:${port}`;
     const deal = makeDeal('deal_olcdual2');
     const token = newSession('admin', 'admin'); bindDeal(token, deal.id);
-    await enableCustomMode(base, token);
+    await enableCustomMode(base, token, deal.id);
 
     const createRes = await postJSON(base, '/api/integration-tasks', token, { title: 'Custom-lane task fixture', workstreamId: 'ws_imo' });
     assert.strictEqual(createRes.status, 201);
@@ -1839,7 +1882,7 @@ test('optimistic-locking-contract (Part 3, dual-lane 3): in custom (demoMode:fal
     const base = `http://127.0.0.1:${port}`;
     const deal = makeDeal('deal_olcdual3');
     const token = newSession('admin', 'admin'); bindDeal(token, deal.id);
-    await enableCustomMode(base, token);
+    await enableCustomMode(base, token, deal.id);
 
     const createRes = await postJSON(base, '/api/synergies', token, { title: 'Custom-lane synergy fixture', category: 'revenue', targetM: 4 });
     assert.strictEqual(createRes.status, 201);

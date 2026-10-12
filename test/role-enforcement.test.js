@@ -308,32 +308,35 @@ test('CR-01 (integration): an employee session gets 403 on DELETE /api/assessmen
 
 // --- CR-02: a non-admin session must NOT be able to GET /api/admin/* ------
 
-test('CR-02 (integration): a non-admin (employee) session gets 403 on GET /api/admin/download-zip', async () => {
+// D-14-08 (a): the original CR-02 rows used GET /api/admin/download-zip, which no
+// longer exists (it is a pre-gate 404 for everyone). The same admin-only READ
+// proof now targets GET /api/admin/audit, an existing admin GET.
+test('CR-02 (integration): a non-admin (employee) session gets 403 on GET /api/admin/audit', async () => {
   const token = sessionsDb.createSession(runtimeConn, { username: 'employee-demo', role: 'employee', ttlMs: 12 * 60 * 60 * 1000 });
   const server = await listenLocal(app);
   try {
     const { port } = server.address();
-    const res = await fetch(`http://127.0.0.1:${port}/api/admin/download-zip`, {
+    const res = await fetch(`http://127.0.0.1:${port}/api/admin/audit`, {
       method: 'GET',
       headers: { Cookie: cookieHeader(token) },
     });
-    assert.strictEqual(res.status, 403, 'a non-admin session must be rejected with 403 on GET /api/admin/download-zip, not allowed through on session-existence alone');
+    assert.strictEqual(res.status, 403, 'a non-admin session must be rejected with 403 on GET /api/admin/audit, not allowed through on session-existence alone');
   } finally {
     sessionsDb.deleteSession(runtimeConn, token);
     server.close();
   }
 });
 
-test('CR-02 (integration): an hrbp session also gets 403 on GET /api/admin/download-zip (admin-only read, not just admin-only write)', async () => {
+test('CR-02 (integration): an hrbp session also gets 403 on GET /api/admin/audit (admin-only read, not just admin-only write)', async () => {
   const token = sessionsDb.createSession(runtimeConn, { username: 'karen', role: 'hrbp', ttlMs: 12 * 60 * 60 * 1000 });
   const server = await listenLocal(app);
   try {
     const { port } = server.address();
-    const res = await fetch(`http://127.0.0.1:${port}/api/admin/download-zip`, {
+    const res = await fetch(`http://127.0.0.1:${port}/api/admin/audit`, {
       method: 'GET',
       headers: { Cookie: cookieHeader(token) },
     });
-    assert.strictEqual(res.status, 403, 'hrbp must be rejected with 403 on GET /api/admin/download-zip — /api/admin/* requires admin for ALL methods, reads included');
+    assert.strictEqual(res.status, 403, 'hrbp must be rejected with 403 on GET /api/admin/audit — /api/admin/* requires admin for ALL methods, reads included');
   } finally {
     sessionsDb.deleteSession(runtimeConn, token);
     server.close();

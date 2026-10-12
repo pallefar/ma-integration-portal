@@ -249,9 +249,12 @@ test('deal-resolver: source exports the documented AsyncLocalStorage/resolver su
   assert.ok(resolver.CONTROL_PLANE_PATHS instanceof Set);
 });
 
-test('deal-resolver WR-03: isControlPlanePath() covers revoke-sessions and download-zip, mirroring the /api/admin/audit precedent', () => {
+test('deal-resolver WR-03: isControlPlanePath() covers revoke-sessions (mirroring the /api/admin/audit precedent) and no longer lists the removed download-zip route', () => {
   assert.strictEqual(resolver.isControlPlanePath('/api/admin/users/somebody/revoke-sessions'), true, 'revoke-sessions must be treated as control-plane — it never touches the resolved deal database');
-  assert.strictEqual(resolver.isControlPlanePath('/api/admin/download-zip'), true, 'download-zip must be treated as control-plane — it touches the filesystem directly, never readDb()/writeDb()');
+  // D-14-08 (a): the route is gone (a pre-gate 404 tombstone in server.js), so
+  // the resolver must not carry a control-plane entry for it.
+  assert.strictEqual(resolver.isControlPlanePath('/api/admin/download-zip'), false, 'download-zip is removed in Phase 14 and must no longer be a control-plane path');
+  assert.ok(!resolver.CONTROL_PLANE_PATHS.has('/api/admin/download-zip'), 'CONTROL_PLANE_PATHS must not list download-zip');
   // Precedent + unrelated admin paths still behave as before.
   assert.strictEqual(resolver.isControlPlanePath('/api/admin/audit'), true);
   assert.strictEqual(resolver.isControlPlanePath('/api/admin/migrate-db'), false, 'a route that DOES call readDb()/writeDb() must still be gated on the resolved deal binding');

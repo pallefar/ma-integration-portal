@@ -771,7 +771,7 @@ function pathMatchesPrefix(path, prefix) {
 }
 
 const ROLE_WRITE_POLICY = [
-  { prefix: '/api/admin', roles: ['admin'] }, // migrate-db, download-zip, revoke-sessions — ALL methods (see CR-02 gate below)
+  { prefix: '/api/admin', roles: ['admin'] }, // migrate-db, revoke-sessions, egress, audit — ALL methods (see CR-02 gate below)
 
   // [security] D-11-02 / AUTHZ-02 (Phase 11; R1-05, R1-16, R3 F-1): the
   // instance CONFIGURATION and CONTENT surface is admin-only. These routes
@@ -1050,6 +1050,17 @@ const DEMO_ONLY_PREFIXES = [
   { prefix: '/api/employees/award-merit', exact: true, methods: ['POST'] },
   { prefix: '/api/employees/complete-lesson', exact: true, methods: ['POST'] },
   { prefix: '/api/employees/uncomplete-lesson', exact: true, methods: ['POST'] },
+  // [security] SAFE-08 / D-14-08 (c) (plan 14-07): the custom-lane switches.
+  // Each one wipes or re-points the custom lanes / fabricates a database
+  // configuration, so inside a real deal (any non-demo resolution) they are
+  // refused here, before a handler can touch the deal. The demo store keeps them.
+  //   new-ma        - resets every custom* collection
+  //   migrate-db    - rewrites databaseConfig + dumps a SQL roster schema
+  //   /api/projects - POST create / POST :id/activate / DELETE :id all flip
+  //                   settings.demoMode and swap the CMS (boundary-safe prefix)
+  { prefix: '/api/settings/new-ma', exact: true, methods: ['POST'] },
+  { prefix: '/api/admin/migrate-db', exact: true, methods: ['POST'] },
+  { prefix: '/api/projects', methods: ['POST', 'DELETE'] },
 ];
 function isDemoOnlyPath(fullPath, method) {
   return DEMO_ONLY_PREFIXES.some(r => {
@@ -1090,17 +1101,36 @@ const gatePolicy = {
   },
 };
 
-// [security] SAFE-06 / D-13-05 (plan 13-02, PD-15): the "AI training" PDF upload
-// (POST /api/rag/upload) exists only in dev/demo. In real-deal mode the route is
-// answered 404 for EVERY caller - unauthenticated included - BEFORE the /api
-// gate, because an unmounted route would be answered 403 by that gate for an
-// authenticated non-admin (a different, route-revealing status). Matched on
-// every canonical spelling of the path (lib/requestPath.js), so `/api//rag/upload`
-// style spellings cannot slip past.
+// [security] SAFE-06 / D-13-05 (plan 13-02, PD-15) + SAFE-08 / D-14-08 (plan
+// 14-07, PD-19/PD-20): the routes that must not exist, in ONE table. A row is
+// answered 404 `{ error: 'Not found' }` for EVERY caller - unauthenticated
+// included - BEFORE the /api gate, because an unmounted route would otherwise be
+// answered 401/403 by that gate (a different, route-revealing status). Matched
+// on every canonical spelling of the path (lib/requestPath.js), so
+// `/api//rag/upload` style spellings cannot slip past.
+//   realOnly: true  - the route still works in dev/demo and is simply not
+//                     mounted in real-deal mode (the "AI training" PDF upload).
+//   realOnly: false - the route was REMOVED in every mode and the row is its
+//                     tombstone. `/api/admin/download-zip` shelled out to an
+//                     archiver over the whole checkout (gigabytes, ~100 s on the
+//                     event loop, gitignored local files included). Deleting the
+//                     handler alone would leave an anonymous caller 401 and a
+//                     non-admin 403 from the gate's admin-prefix rule, so the
+//                     tombstone keeps the answer a uniform 404 and keeps probes
+//                     of the old URL out of the denial audit.
+const UNMOUNTED_API_ROUTES = [
+  { path: '/api/rag/upload', realOnly: true },
+  // D-14-08 (b): a real deal has no reset and no database-configuration
+  // fabrication at all (dev/demo keep both; inside a dev deal they are refused
+  // demo-only by DEMO_ONLY_PREFIXES).
+  { path: '/api/settings/new-ma', realOnly: true },
+  { path: '/api/admin/migrate-db', realOnly: true },
+  { path: '/api/admin/download-zip', realOnly: false },
+];
 app.use((req, res, next) => {
-  if (!dbFiles.IS_REAL_MODE) return next();
   const r = pathForms(req.path);
-  if (r.ok && r.forms.some((f) => f === '/api/rag/upload')) {
+  if (r.ok && UNMOUNTED_API_ROUTES.some((u) => (!u.realOnly || dbFiles.IS_REAL_MODE) && r.forms.includes(u.path))) {
+    res.set('Cache-Control', 'no-store');
     return res.status(404).json({ error: 'Not found' });
   }
   next();
@@ -2803,35 +2833,6 @@ function settingsResponseFor(req, s) {
 
 // REST API Endpoints
 
-// GET Portable Application Package Download (Dynamic ZIP creation)
-app.get('/api/admin/download-zip', (req, res) => {
-  try {
-    const { execSync } = require('child_process');
-    // Build the archive in the OS temp dir — NOT under public/, which express.static
-    // would otherwise serve at /ma-app.zip to anyone. Exclude everything holding data
-    // or secrets (db.json = API key + all records; .env; sent_emails). The downloaded
-    // package boots with a fresh database. The temp file is deleted after sending.
-    const zipPath = path.join(os.tmpdir(), `ma-app-${Date.now()}.zip`);
-    // [security] the flat "data/*.db" pattern above does NOT recurse into the
-    // nested data/deals/ directory (Phase 3, D-07/T-03-01) — real-deal
-    // databases, the live session store and the audit trail each need their
-    // own explicit exclusion entry or they would ship inside this export.
-    // [security] D-10-01 (Phase 10): the real-deal-mode data directory
-    // (MA_MODE=real default, gitignored) holds MNPI — accounts, deal
-    // databases, sessions, the audit trail — and is likewise excluded.
-    execSync(`zip -r "${zipPath}" . -x "node_modules/*" ".git/*" ".gemini/*" "public/ma-app.zip" "ma-portal.zip" "looxmaxing/*" ".playwright-mcp/*" ".DS_Store" "*/.DS_Store" "db.json" "db.json.tmp" "db.json.bak" "data/*.db" "data/*.db-wal" "data/*.db-shm" "data/*.db.bak" "data/runtime.db*" "data/audit.db*" "data/audit/*" "data/deals/*" "data/real/*" ".env" ".env.*" "public/sent_emails/*" "sent_emails/*"`, { cwd: __dirname });
-
-    res.download(zipPath, 'te-ma-integration-portal.zip', (err) => {
-      if (err) console.error('Error sending zip file to browser:', err);
-      fs.unlink(zipPath, () => {}); // clean up the temp archive regardless
-    });
-  } catch (error) {
-    console.error('Error generating zip archive dynamically:', error);
-    res.status(500).json({ error: 'Failed to compile and zip the application package. Please ensure zip utility is available.' });
-  }
-});
-
-
 // GET RAG Search of Playbook Snippets
 app.get('/api/rag/search', (req, res) => {
   const query = req.query.q || '';
@@ -3144,6 +3145,13 @@ app.post('/api/settings', (req, res) => {
   if (req.portalUser && !isAdminRequest(req)) {
     return res.status(403).json({ error: 'Your role cannot perform this action.' });
   }
+  // [security] SAFE-08 / D-14-08 (c): `demoMode` is the custom-lane switch. Inside
+  // a real deal it would flip the deal onto empty custom lanes (R3 F-3), so it is
+  // refused demo-only BEFORE any read or write - same body and denial row as the
+  // gate's DEMO_ONLY_PREFIXES rows. Every other settings key is unaffected.
+  if (req.body.demoMode !== undefined && req.isDemo !== true) {
+    return denyAt(req, res, 403, 'demo-only', { error: 'This showcase-only feature is unavailable inside a real deal.' });
+  }
   const db = readDb();
   db.settings = db.settings || {};
 
@@ -3308,6 +3316,34 @@ app.get('/api/admin/csp-violations', (req, res) => {
 // POST Reset Custom M&A Wizard state
 app.post('/api/settings/new-ma', (req, res) => {
   const db = readDb();
+  // [security] SAFE-08 / D-14-08 (d) / R5-08 (plan 14-07): the reset deletes ONLY
+  // the files it created. The old sweep unlinked every `comm_*` in
+  // public/sent_emails - the tracked showcase e-mail, files of other lanes and
+  // anything a project bundle still points at. Candidates are the minted names
+  // (the 14-01 regex: no separators, dots, case or 8.3 spellings) that the
+  // PRE-reset customCommunications records name under /sent_emails/; a candidate
+  // that any remaining record still references survives. No directory listing,
+  // no prefix sweep, and the files go only AFTER the records were written, so a
+  // failed write leaves everything referenced. Not audited: the demo store is
+  // never audited (D-08), and this route is unmounted in real mode.
+  const emailFiles = require('./db/dealFiles');
+  const SENT_PREFIX = '/sent_emails/';
+  const sentEmailName = (rec) => {
+    const p = rec && typeof rec.htmlEmailPath === 'string' ? rec.htmlEmailPath : '';
+    if (!p.startsWith(SENT_PREFIX)) return null;
+    const name = p.slice(SENT_PREFIX.length);
+    return emailFiles.isFileName('communications', name) ? name : null;
+  };
+  const candidates = new Set();
+  (db.customCommunications || []).forEach((rec) => { const n = sentEmailName(rec); if (n) candidates.add(n); });
+  const stillReferenced = new Set();
+  (db.communications || []).forEach((rec) => { const n = sentEmailName(rec); if (n) stillReferenced.add(n); });
+  (db.projects || []).forEach((project) => {
+    const bundle = project && project.data && Array.isArray(project.data.communications) ? project.data.communications : [];
+    bundle.forEach((rec) => { const n = sentEmailName(rec); if (n) stillReferenced.add(n); });
+  });
+  const ownedFiles = Array.from(candidates).filter((name) => !stillReferenced.has(name));
+
   db.customSettings = { demoMode: false };
   db.customEmployees = [];
   db.customHrbps = [];
@@ -3318,23 +3354,22 @@ app.post('/api/settings/new-ma', (req, res) => {
   db.customIntegrationTasks = [];
   db.customSynergyInitiatives = [];
   db.customRaidEntries = [];
-  
-  // Wipe custom physical emails
-  const emailDir = path.join(__dirname, 'public', 'sent_emails');
-  if (fs.existsSync(emailDir)) {
-    try {
-      const files = fs.readdirSync(emailDir);
-      files.forEach(file => {
-        if (file.startsWith('comm_')) {
-          fs.unlinkSync(path.join(emailDir, file));
-        }
-      });
-    } catch (e) {
-      console.warn("Could not wipe custom physical emails:", e);
-    }
-  }
 
   writeDb(db);
+
+  // Remove only the named, unreferenced files, inside the demo-lane directory
+  // (dirname equality, regular file only - a symlink or directory is left alone).
+  const emailDir = emailFiles.demoLaneDir('communications');
+  ownedFiles.forEach((name) => {
+    const target = path.join(emailDir, name);
+    try {
+      if (path.dirname(target) !== emailDir) return;
+      if (!fs.lstatSync(target).isFile()) return;
+      fs.unlinkSync(target);
+    } catch (e) {
+      if (e && e.code !== 'ENOENT') console.warn('[security] a reset e-mail file could not be removed (' + (e.code || 'error') + ')');
+    }
+  });
   res.json({ success: true, message: 'Custom M&A successfully reset.' });
 });
 

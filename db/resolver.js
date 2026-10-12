@@ -37,15 +37,16 @@ const { pathForms } = require('../lib/requestPath');
 // never lock the admin out of the one place they can inspect the trail.
 //
 // WR-03: `/api/admin/users/:username/revoke-sessions` (operates on
-// runtime.db's sessions table only) and `/api/admin/download-zip` (touches
-// the filesystem directly) join this set for the SAME reason — neither
-// route calls readDb()/writeDb() against the resolved deal database at all,
-// so gating them behind a bind-time deal check is pure incidental coupling.
+// runtime.db's sessions table only) joins this set for the SAME reason — it
+// never calls readDb()/writeDb() against the resolved deal database at all,
+// so gating it behind a bind-time deal check is pure incidental coupling.
 // Without this, a calling admin whose OWN session happens to be bound to a
 // deal that has since been archived/deleted would get a confusing (and, per
 // WR-02, anti-enumeration-forbidden) refusal from an action unrelated to
-// any deal.
-const CONTROL_PLANE_PATHS = new Set(['/api/deals', '/api/admin/audit', '/api/admin/download-zip']);
+// any deal. (`/api/admin/download-zip`, the filesystem-only route that used to
+// be listed here, was removed in Phase 14 / D-14-08 and is now a pre-gate
+// 404 tombstone in server.js's UNMOUNTED_API_ROUTES.)
+const CONTROL_PLANE_PATHS = new Set(['/api/deals', '/api/admin/audit']);
 function isControlPlanePath(fullPath) {
   return CONTROL_PLANE_PATHS.has(fullPath)
     || fullPath.startsWith('/api/deals/')
@@ -87,7 +88,7 @@ class DealAccessError extends Error {
 function resolveDatabase(req) {
   const fullPath = (req.baseUrl || '') + (req.path || '');
   // [security] CR-01 (Phase 10 review): a control-plane path is never open
-  // under DEMO_OPEN=1 — so a spelling variant (`/api/admin/download-zip/`,
+  // under DEMO_OPEN=1 — so a spelling variant (`/api/admin/audit/`,
   // `/api/Admin/users`) must NOT be classified as a demo path. The gate hands
   // over every canonical spelling (lib/requestPath.js); ANY control-plane form
   // makes the request control-plane (most restrictive).
