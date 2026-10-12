@@ -1545,6 +1545,12 @@ app.get('/api/auth/me', (req, res) => {
         configWrite: roleAllowedForWrite(role, '/api/settings', 'POST'),
         helpdesk: roleAllowedForWrite(role, '/api/communications/send', 'POST'),
         timeTravel: !sess.dealId && roleAllowedForWrite(role, '/api/settings/time-travel', 'POST'),
+        // `customLane` (Phase 14, D-14-08 c): the DEMO/CUSTOM pill, the custom-M&A reset card and the
+        // database-migration card post to routes that exist only for the demo store - the server
+        // refuses them for a deal-bound session and does not mount reset/migration in real mode.
+        // So they are offered exactly when the session is unbound, the instance is not real mode and
+        // the role may write the same route the gate enforces. Advisory UX; the gate stays the control.
+        customLane: !dbFiles.IS_REAL_MODE && !sess.dealId && roleAllowedForWrite(role, '/api/settings/new-ma', 'POST'),
       }
     ),
   });
