@@ -6,12 +6,24 @@
 //   (2) a seeded Cache Storage entry named like the Transformers model cache
 //       survives ten consecutive app page loads (the per-load wipe is gone).
 //   (3) logging out through the UI clears Cache Storage, sessionStorage and every
-//       localStorage key except the language preference, and the session is
-//       really revoked.
+//       localStorage key except the language preference (and the single
+//       data-free legacy clean-up marker the login page writes), and the
+//       session is really revoked.
 'use strict';
 
 const MODEL_CACHE = 'transformers-cache';
 const PROBE_KEY = '/p13-model-probe';
+
+// Post-logout localStorage contract (PRD acceptance 5 + the ONE sanctioned guarded legacy
+// clean-up, PRD "runs once per browser, flag in localStorage"): the login page that the logout
+// lands on loads public/js/client-storage.js, whose once-per-browser clean-up writes the data-free
+// marker below with the value '1'. Exactly that key, exactly that value, is allowed next to the
+// language key; any other key (or the marker with another value) is still a leak.
+const LEGACY_MARKER = 'ma.legacyCleanup.v1';
+function languageOnlyStorage(keys, marker) {
+  return keys.every((k) => k === 'employeeLanguage' || k === LEGACY_MARKER)
+    && (keys.indexOf(LEGACY_MARKER) === -1 || marker === '1');
+}
 
 async function browserFetch(page, method, url, body) {
   return page.evaluate(async ({ method, url, body }) => {
@@ -117,11 +129,12 @@ async function caching(ctx) {
     session: sessionStorage.length,
     local: Object.keys(localStorage),
     lang: localStorage.getItem('employeeLanguage'),
+    marker: localStorage.getItem('ma.legacyCleanup.v1'),
     sw: navigator.serviceWorker ? (await navigator.serviceWorker.getRegistrations()).length : 0,
   }));
   ctx.check('after logout: caches.keys() is empty (the model cache is cleared on purpose)', after.caches.length === 0, after.caches);
   ctx.check('after logout: sessionStorage is empty', after.session === 0, after.session);
-  ctx.check('after logout: localStorage holds only the language key', after.local.every((k) => k === 'employeeLanguage'), after.local);
+  ctx.check('after logout: localStorage holds only the language key and the legacy-cleanup marker (value "1")', languageOnlyStorage(after.local, after.marker), { local: after.local, marker: after.marker });
   ctx.check('after logout: the language preference itself survived', after.lang === 'de', after.lang);
   ctx.check('after logout: no service-worker registration remains', after.sw === 0, after.sw);
   await Promise.all(logoutSeen);
@@ -139,4 +152,5 @@ async function caching(ctx) {
   ctx.say(`caching@${ctx.lane} statuses=${matrix.map((m) => m.status).join(',')} pageLoads=${survived.length} violations=${ev.count}`);
 }
 
-module.exports = { caching, __lanes: { caching: ['real', 'dev'] } };
+// `__`-prefixed keys are not scenarios (the runner skips them); exported for the negative control.
+module.exports = { caching, __lanes: { caching: ['real', 'dev'] }, __languageOnlyStorage: languageOnlyStorage };
