@@ -301,6 +301,20 @@ if (dbFiles.IS_REAL_MODE) {
 // resolved before this point), rate-bounded by the same auditor as the gate.
 app.use(lockdownMiddleware(credentialLockdown, (req, status) => recordDenial(req, status, 'credential-lockdown')));
 
+// [security] SAFE-04 / D-14-06 (plan 14-05): the ONE static guard. In real-deal
+// mode `/sent_emails` and `/uploads` do not exist — every spelling AND every file
+// that resolves into those trees (symlink, case, Windows folding) is a fixed 404,
+// answered here, before the body parsers, '/', the slides mount, the terminal
+// `.html` middleware, the asset stamper and the public express.static. Dev and
+// demo have no rule (zero fs calls). Rule table + the Phase 15 seam:
+// lib/staticGuard.js.
+const { createStaticGuard, rulesForMode: staticGuardRulesForMode } = require('./lib/staticGuard');
+const staticGuard = createStaticGuard({
+  publicDir: path.join(__dirname, 'public'),
+  rules: staticGuardRulesForMode(dbFiles.IS_REAL_MODE),
+});
+app.use(staticGuard.middleware);
+
 // [security] SAFE-07 / D-13-06 (a) / T-13-30 (R1-14): no /api response is ever
 // stored by a browser — not in the HTTP cache and not in the back/forward
 // cache. An MNPI page must not be restorable on a shared workstation after
