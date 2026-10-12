@@ -2670,6 +2670,20 @@ app.delete('/api/admin/deals/:id', (req, res) => {
   const deal = controlStore.getDeal(dealId);
   if (!deal) return res.status(404).json({ error: 'Deal not found.' });
   sessions.releaseSessionsForDeal(getRuntimeConnection(), dealId);
+  // [security] SAFE-04 / D-14-05 (DEPLOYMENT.md "Audit trail" 3, step 6): the
+  // deal's files leave with the deal. Order is sessions released -> files removed
+  // -> registry row + database, so a failure here (a Windows handle held by
+  // another process answers the central busy 503) leaves the deal registered with
+  // its database in place and the client's retry completes the delete. The
+  // `deal-files-removed` row (counts only, never a file name) is recorded BEFORE
+  // the first unlink and therefore before `deal-delete`. Nothing here touches
+  // db/controlStore.js: that module keeps holding zero reference to audit.db.
+  dealFiles.removeDealFiles(dealId, {
+    trigger: 'deal-delete',
+    recordEvent: (ev) => auditHook.recordSecurityEvent({
+      actor: req.portalUser, action: ev.action, dealId, subject: dealId, after: ev.after, request: requestMeta(req),
+    }),
+  });
   controlStore.deleteDeal(dealId); // AUD-02: registry row + file only — never touches audit.db (db/controlStore.js's own header)
   // D-08: deleting a deal is a control-plane security event — routed through
   // this hook (server.js), never through db/controlStore.js, for the SAME
@@ -2847,9 +2861,16 @@ app.post('/api/admin/deals/:id/audit/purge', (req, res) => {
   if (result.outcome === 'failed') {
     return res.status(500).json({ error: 'The audit trail could not be removed. See the server log.' });
   }
+  // [security] SAFE-04 / D-14-05 (W-7): a rerun that finds the audit trail already
+  // purged but the deal's files still on the host (a removal that failed busy)
+  // finishes the removal. It is its own outcome - not the `no-partition` refusal
+  // above, which is what a rerun with nothing left to do still answers.
+  if (result.outcome === 'finished-removal') {
+    return res.json({ success: true, purged: false, finishedRemoval: true, files: result.files });
+  }
   res.json({
     success: true, purged: true, sealedSha256: result.sealedSha256, rows: result.rows,
-    headHash: result.headHash, exportSha256: result.exportSha256,
+    headHash: result.headHash, exportSha256: result.exportSha256, files: result.files,
   });
 });
 

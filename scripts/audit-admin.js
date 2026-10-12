@@ -15,7 +15,12 @@
 // <partitionId> is a deal id (deal_...) or `legacy`.
 //
 // Exit codes: 0 done, 1 refused (a fixed reason code is printed), 2 usage error
-// or a failure.
+// or a failure. Exit 0 for `purge` covers two outcomes: a purge (`PURGED ...`,
+// which also removes the deal's `<id>.files/`) and a rerun that finished a file
+// removal an earlier purge could not complete (`FINISHED-REMOVAL ...`). A purge
+// whose file removal is blocked (a Windows handle held by another process) exits
+// 2 with a busy message AFTER the trail was purged and recorded; run the same
+// command again to finish removing the deal's files.
 //
 // [security]
 //   - Nothing here is ever scheduled: seal and purge are explicit commands with
@@ -254,7 +259,13 @@ async function run(argv, opts) {
     err('FAILED the audit trail could not be removed (unlink failed); the purge was recorded as failed.');
     return 2;
   }
-  out(`PURGED ${id} rows=${r.rows} head=${r.headHash} sealedSha256=${r.sealedSha256} exportSha256=${r.exportSha256}`);
+  if (r.outcome === 'finished-removal') {
+    // The trail was purged by an earlier run whose file removal failed busy; this
+    // rerun removed the rest. Distinct from a no-op (which is REFUSED no-partition).
+    out(`FINISHED-REMOVAL ${id} files=${r.files.count} bytes=${r.files.bytes} (the audit trail was already purged; its remaining deal files were removed)`);
+    return 0;
+  }
+  out(`PURGED ${id} rows=${r.rows} head=${r.headHash} sealedSha256=${r.sealedSha256} exportSha256=${r.exportSha256} files=${r.files.count} bytes=${r.files.bytes}`);
   return 0;
 }
 
@@ -265,9 +276,15 @@ async function main() {
     process.exitCode = await run(process.argv.slice(2));
   } catch (e) {
     const busy = e && typeof e.code === 'string' && e.code.startsWith('SQLITE_BUSY');
-    console.error(busy
-      ? 'audit-admin: the audit database is busy; try again in a moment.'
-      : `audit-admin failed: ${e && e.message ? e.message : e}`);
+    // SQLITE_BUSY_FSLOCK is the code db/dealFiles.js gives a deal-file removal
+    // blocked by another process (EBUSY/EPERM): the purge is already recorded, the
+    // rerun finishes the removal. The message names neither a path nor an id.
+    const fileLock = e && e.code === 'SQLITE_BUSY_FSLOCK';
+    console.error(fileLock
+      ? 'audit-admin: a deal file is held open by another process (busy); the purge is recorded - run the same command again to finish removing the deal files.'
+      : busy
+        ? 'audit-admin: the audit database is busy; try again in a moment.'
+        : `audit-admin failed: ${e && e.message ? e.message : e}`);
     process.exitCode = 2;
   }
 }
