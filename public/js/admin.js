@@ -3125,8 +3125,18 @@ document.addEventListener('DOMContentLoaded', () => {
   function loadEgressPanel() {
     const settingsCard = settingsForm && settingsForm.closest ? settingsForm.closest('.card') : null;
     if (!settingsCard || !settingsCard.parentNode) return;
-    fetch('/api/admin/egress')
-      .then((res) => (res.ok ? res.json() : null))
+    // G-3 (plan 13-14): ask only once the server-verified identity (transitions.js's
+    // /api/auth/me handshake) is known to be an admin session. A non-admin, an
+    // anonymous demo-open visitor and a failed/absent probe all mean "do not fetch" -
+    // the route is admin-only, so the request could only be a refused (403) response.
+    if (!window.maAccessReady || typeof window.maAccessReady.then !== 'function') return;
+    window.maAccessReady
+      .then(() => {
+        const user = window.__portalUser;
+        if (!user || user.role !== 'admin') return null;
+        return fetch('/api/admin/egress');
+      })
+      .then((res) => (res && res.ok ? res.json() : null))
       .then((snapshot) => {
         if (!snapshot || !snapshot.effective) return;
         let panel = document.getElementById('egress-panel');
