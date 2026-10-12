@@ -1025,6 +1025,26 @@ own origin on a dev or demo host. A real-deal host does not mount `/uploads` at 
 (see "Real-deal mode: what is not mounted"), so nothing there is served, but anything
 left in that folder is still on disk: remove it.
 
+**Upgrade audit for a real-deal host (do this once, on any host that ran an earlier
+build in `MA_MODE=real`).** Before deal files moved into `<dealId>.files/`, a send or
+upload made with a deal bound could be written to the shared legacy folders, and this
+release only stops serving them: it does not move or delete them. Check all three:
+
+- `public/sent_emails/`: every `comm_*.html` except the tracked showcase e-mail
+  `comm_1783454326531.html` (keep that one; it is part of the demo showcase) is a
+  communication preview an earlier build wrote there.
+- `public/uploads/`: media files an earlier build wrote there (the folder's `slides/`
+  sub-folder is covered by the next item).
+- `<MA_DATA_DIR>/slides/` (default `data/real/slides/`, or the folder
+  `MA_SLIDES_UPLOAD_DIR` names if you set it), plus any `public/uploads/slides/` left
+  over: slide files an earlier build wrote there instead of into a deal store.
+
+A purge (`node scripts/audit-admin.js purge`, or the audit purge route) and a deal
+delete remove **only** `<dealId>.files/`; they never touch these legacy folders. A file
+there can hold deal material (possibly MNPI) and outlives the deal, so audit those
+folders by hand, re-upload anything you still need inside the right deal, and delete
+the rest (backups that copied these folders hold them too).
+
 ### Caching and sign-out
 
 - Every `/api` response, at every status including errors, carries

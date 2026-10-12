@@ -272,6 +272,98 @@ test('removeDealFiles: EBUSY/EPERM records deal-files-remove-failed then throws 
   assert.strictEqual(retry.removed, true);
 });
 
+/** Run removeDealFiles() with fs.rmSync throwing `code` (message embeds the absolute store path, like Node's). */
+function removeWithRmSyncFailing(id, code, trigger) {
+  const root = dbFiles.dealFilesDir(id);
+  const events = [];
+  const real = fs.rmSync;
+  fs.rmSync = () => {
+    const e = new Error(`${code}: simulated failure, rmdir '${root}'`);
+    if (code !== null) e.code = code;
+    throw e;
+  };
+  let thrown;
+  try {
+    dealFiles.removeDealFiles(id, { trigger, recordEvent: (e) => events.push(e) });
+  } catch (e) {
+    thrown = e;
+  } finally {
+    fs.rmSync = real;
+  }
+  return { thrown, events, root };
+}
+
+/** True when `text` contains a POSIX or Windows absolute path (a segment opened by `/`, `\` or `X:\`). */
+function hasAbsolutePath(text) {
+  return /(?:^|[\s'"(])(?:[A-Za-z]:)?[\\/]\S/.test(text);
+}
+
+test('removeDealFiles: EPERM keeps the busy contract (failure row + SQLITE_BUSY_FSLOCK), same as EBUSY', () => {
+  const id = 'deal_stor0013';
+  dealFiles.writeDealFile(id, 'media', 'media_p0001.png', Buffer.alloc(5));
+  const { thrown, events } = removeWithRmSyncFailing(id, 'EPERM', 'deal-delete');
+  assert.ok(thrown, 'throws');
+  assert.strictEqual(thrown.code, 'SQLITE_BUSY_FSLOCK');
+  assert.strictEqual(thrown.cause && thrown.cause.code, 'EPERM');
+  assert.deepStrictEqual(events.map((e) => e.action), ['deal-files-removed', 'deal-files-remove-failed']);
+  assert.deepStrictEqual(events[1].after, { trigger: 'deal-delete', code: 'EPERM' });
+  assert.strictEqual(dealFiles.removeDealFiles(id, { trigger: 'deal-delete', recordEvent: () => {} }).removed, true);
+});
+
+for (const [n, code] of [[14, 'EACCES'], [15, 'ENOTEMPTY'], [16, 'EIO']]) {
+  test(`removeDealFiles: a non-busy ${code} records deal-files-remove-failed {trigger, code}, stays a REAL failure (never the busy 503 mapping) and names no path`, () => {
+    const id = `deal_stor00${n}`;
+    dealFiles.writeDealFile(id, 'communications', `comm_n00${n}.html`, Buffer.alloc(5));
+    const { thrown, events, root } = removeWithRmSyncFailing(id, code, 'audit-purge');
+    assert.ok(thrown, 'throws');
+
+    // the removal row precedes the failure row; the failure row carries trigger + code only
+    assert.deepStrictEqual(events.map((e) => e.action), ['deal-files-removed', 'deal-files-remove-failed']);
+    assert.deepStrictEqual(events[1].after, { trigger: 'audit-purge', code });
+
+    // not the retryable mapping: the central isBusyError() prefix test must NOT match, so the route answers 500
+    assert.notStrictEqual(thrown.code, 'SQLITE_BUSY_FSLOCK');
+    assert.ok(!String(thrown.code).startsWith('SQLITE_BUSY'), 'not mapped to the 503 busy class');
+    assert.strictEqual(thrown.code, code, 'the original code survives for the caller');
+
+    // (c) nothing a route or the CLI prints carries an absolute path, a deal id or a file name
+    const firstLine = String(thrown.stack).split('\n')[0];
+    for (const text of [thrown.message, firstLine]) {
+      assert.ok(!hasAbsolutePath(text), `message carries an absolute path: ${text}`);
+      assert.ok(!text.includes(root) && !text.includes(TMP), 'message names the store root');
+      assert.ok(!/deal_stor|comm_n00/.test(text), 'message names the deal or a file');
+    }
+    assert.ok(!String(thrown.stack).includes(TMP), 'the stack (what the central handler logs) names no deal-store path');
+
+    // the files are still there and the retry finishes the job
+    assert.ok(fs.existsSync(root), 'the store is still on disk');
+    assert.strictEqual(dealFiles.removeDealFiles(id, { trigger: 'rerun-finish', recordEvent: () => {} }).removed, true);
+    assert.strictEqual(fs.existsSync(root), false);
+  });
+}
+
+test('removeDealFiles: an error with no usable code, or a code that is not a plain token, is recorded as UNKNOWN (never echoed)', () => {
+  const mk =(id) => dealFiles.writeDealFile(id, 'media', 'media_u0001.png', Buffer.alloc(5));
+
+  mk('deal_stor0018');
+  const a = removeWithRmSyncFailing('deal_stor0018', null, 'deal-delete');
+  assert.ok(a.thrown, 'throws');
+  assert.deepStrictEqual(a.events.map((e) => e.action), ['deal-files-removed', 'deal-files-remove-failed']);
+  assert.deepStrictEqual(a.events[1].after, { trigger: 'deal-delete', code: 'UNKNOWN' });
+  assert.ok(!hasAbsolutePath(a.thrown.message), 'no path in the message');
+
+  mk('deal_stor0019');
+  const weird = dbFiles.dealFilesDir('deal_stor0019');
+  const b = removeWithRmSyncFailing('deal_stor0019', weird, 'deal-delete');
+  assert.ok(b.thrown, 'throws');
+  assert.deepStrictEqual(b.events[1].after, { trigger: 'deal-delete', code: 'UNKNOWN' });
+  assert.ok(!JSON.stringify(b.events).includes(weird), 'a path-shaped code is never written to the trail');
+  assert.ok(!b.thrown.message.includes(weird) && !String(b.thrown.code).includes(weird));
+  for (const id of ['deal_stor0018', 'deal_stor0019']) {
+    dealFiles.removeDealFiles(id, { trigger: 'rerun-finish', recordEvent: () => {} });
+  }
+});
+
 test('removeDealFiles: a recorder that throws (a busy audit.db) stops BEFORE anything is unlinked', () => {
   const id = 'deal_stor0012';
   dealFiles.writeDealFile(id, 'media', 'media_e0001.png', Buffer.alloc(5));

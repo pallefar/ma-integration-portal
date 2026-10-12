@@ -282,6 +282,56 @@ test('delete: EBUSY while removing the files -> fixed busy 503 + Retry-After, th
   assertNoFileNames(id, put.names);
 });
 
+/** Run `fn` with console.error captured (the central 500 handler logs `err.stack` there). */
+async function withConsoleErrorCaptured(fn) {
+  const real = console.error;
+  const lines = [];
+  console.error = (...args) => { lines.push(args.map((a) => String(a)).join(' ')); };
+  try {
+    return { result: await fn(), lines };
+  } finally {
+    console.error = real;
+  }
+}
+
+test('delete: a NON-busy removal failure (EACCES) records deal-files-remove-failed, answers the generic 500 (not the retryable 503), logs no path; the deal stays registered and the retry completes', async () => {
+  const id = makeDeal(newDealId('x'));
+  const put = putThreeFiles(id);
+  const dbPath = dbFiles.dealDbPath(id);
+
+  const { result: out, lines } = await withConsoleErrorCaptured(
+    () => withRmSyncFailing(id, 'EACCES', () => true, () => deleteDeal(id)));
+  const failed = out.result;
+  assert.ok(out.thrown() >= 1, 'the injected EACCES was reached');
+  assert.strictEqual(failed.status, 500, failed.text);
+  assert.deepStrictEqual(failed.json, { error: 'Internal server error' });
+  assert.ok(!failed.headers.get('retry-after'), 'not the retryable busy answer');
+
+  const rows = events(id, FILE_ACTIONS);
+  assert.deepStrictEqual(rows.map((e) => e.action), ['deal-files-removed', 'deal-files-remove-failed'],
+    'the trail never claims a removal without a failure row beside it');
+  assert.deepStrictEqual(rows[0].after, { count: put.count, bytes: put.bytes, trigger: 'deal-delete' });
+  assert.deepStrictEqual(rows[1].after, { trigger: 'deal-delete', code: 'EACCES' });
+  assert.strictEqual(events(id, ['deal-delete']).length, 0, 'no deal-delete row for a delete that did not happen');
+
+  const logged = lines.join('\n');
+  assert.match(logged, /Unhandled route error/, 'the central handler logged the failure');
+  assert.ok(!logged.includes(filesRoot(id)) && !logged.includes(TMP), 'the server log names no deal-store path');
+  assert.ok(!logged.includes(id), 'the server log names no deal id');
+
+  assert.ok(controlStore.getDeal(id), 'the deal is still registered');
+  assert.ok(fs.existsSync(dbPath) && fs.existsSync(filesRoot(id)), 'database and files are still in place');
+
+  const retry = await deleteDeal(id);
+  assert.strictEqual(retry.status, 200, retry.text);
+  assert.strictEqual(fs.existsSync(filesRoot(id)), false);
+  assert.strictEqual(events(id, ['deal-delete']).length, 1);
+  assert.deepStrictEqual(events(id, FILE_ACTIONS).map((e) => e.action),
+    ['deal-files-removed', 'deal-files-remove-failed', 'deal-files-removed'],
+    'the retry removal row follows the failure row, so the two removals are unambiguous');
+  assertNoFileNames(id, put.names);
+});
+
 // --- Task 2: the DATA-04 purge removes the files, route = CLI --------------------
 
 const PURGE_SEQ_ACTIONS = ['audit-partition-purged', 'audit-partition-purge-refused', 'audit-partition-purge-failed', ...FILE_ACTIONS];
@@ -315,6 +365,19 @@ if (marker) {
       throw e;
     }
     return realRm.call(fs, p, ...rest);
+  };
+}
+// A NON-busy removal failure (EACCES, ENOTEMPTY, ...): every removal of a <id>.files root throws it.
+const failCode = process.env.P14_RM_FAIL_CODE;
+if (failCode) {
+  const realRmAlways = fs.rmSync;
+  fs.rmSync = function failingRmSync(p, ...rest) {
+    if (typeof p === 'string' && p.endsWith('.files')) {
+      const e = new Error(failCode + ": simulated failure, rmdir '" + p + "'");
+      e.code = failCode;
+      throw e;
+    }
+    return realRmAlways.call(fs, p, ...rest);
   };
 }
 `);
@@ -508,6 +571,52 @@ test('purge (CLI, EBUSY once): exit 2 busy, then exit 0 FINISHED-REMOVAL with th
     'audit-partition-purged', 'deal-files-removed', 'deal-files-remove-failed', 'deal-files-removed', 'audit-partition-purge-refused',
   ]);
   assert.deepStrictEqual(cliSeq, purgeSequence(routeSide.id));
+  assertNoFileNames(f.id, f.put.names);
+});
+
+test('purge (route, EACCES): a NON-busy removal failure answers the generic 500 with a failure row after the removal row; the rerun is finished-removal', async () => {
+  const { id, put } = await preparedForPurge('ax', true);
+  const { result: out, lines } = await withConsoleErrorCaptured(
+    () => withRmSyncFailing(id, 'EACCES', () => true, () => retentionElapsed(() => purge(id))));
+  const failed = out.result;
+  assert.ok(out.thrown() >= 1, 'the injected EACCES was reached');
+  assert.strictEqual(failed.status, 500, failed.text);
+  assert.deepStrictEqual(failed.json, { error: 'Internal server error' });
+  assert.ok(!failed.headers.get('retry-after'), 'not the retryable busy answer');
+  assert.ok(fs.existsSync(filesRoot(id)), 'the files are still there');
+  assert.strictEqual(fs.existsSync(dbFiles.auditPartitionPath(id)), false, 'the partition itself was purged');
+  assert.deepStrictEqual(purgeSequence(id).map((e) => e.action), ['audit-partition-purged', 'deal-files-removed', 'deal-files-remove-failed']);
+  const failure = events(id, ['deal-files-remove-failed']);
+  assert.deepStrictEqual(failure[0].after, { trigger: 'audit-purge', code: 'EACCES' });
+  const logged = lines.join('\n');
+  assert.ok(!logged.includes(filesRoot(id)) && !logged.includes(TMP), 'the server log names no deal-store path');
+
+  const rerun = await retentionElapsed(() => purge(id));
+  assert.strictEqual(rerun.status, 200, rerun.text);
+  assert.deepStrictEqual(rerun.json, { success: true, purged: false, finishedRemoval: true, files: { count: put.count, bytes: put.bytes } });
+  assert.strictEqual(fs.existsSync(filesRoot(id)), false);
+  assert.deepStrictEqual(purgeSequence(id).map((e) => e.action),
+    ['audit-partition-purged', 'deal-files-removed', 'deal-files-remove-failed', 'deal-files-removed']);
+  assertNoFileNames(id, put.names);
+});
+
+test('purge (CLI, EACCES): a NON-busy removal failure exits 2 printing the error CODE only (no path, no id, no busy text); the failure row is recorded and the rerun is FINISHED-REMOVAL', async () => {
+  const f = await preparedForPurge('cx', true);
+  const first = cli(['purge', f.id, '--confirm', f.id], { P14_RM_FAIL_CODE: 'EACCES' });
+  assert.strictEqual(first.status, 2, first.stdout + first.stderr);
+  assert.match(first.stderr, /^audit-admin failed: EACCES$/m, 'a fixed message: the code only');
+  assert.ok(!first.stderr.includes(TMP) && !first.stderr.includes(filesRoot(f.id)) && !first.stderr.includes(f.id), 'stderr names no path or id');
+  assert.doesNotMatch(first.stderr, /busy|held open/i, 'not the retryable busy wording');
+  assert.doesNotMatch(first.stdout, /^PURGED /m);
+  assert.ok(fs.existsSync(filesRoot(f.id)), 'the files are still there');
+  assert.strictEqual(fs.existsSync(dbFiles.auditPartitionPath(f.id)), false, 'the partition was purged before the failure');
+  assert.deepStrictEqual(purgeSequence(f.id).map((e) => e.action), ['audit-partition-purged', 'deal-files-removed', 'deal-files-remove-failed']);
+  assert.deepStrictEqual(events(f.id, ['deal-files-remove-failed'])[0].after, { trigger: 'audit-purge', code: 'EACCES' });
+
+  const rerun = cli(['purge', f.id, '--confirm', f.id]);
+  assert.strictEqual(rerun.status, 0, rerun.stdout + rerun.stderr);
+  assert.match(rerun.stdout, new RegExp(`^FINISHED-REMOVAL ${f.id} files=${f.put.count} bytes=${f.put.bytes} `, 'm'));
+  assert.strictEqual(fs.existsSync(filesRoot(f.id)), false);
   assertNoFileNames(f.id, f.put.names);
 });
 
