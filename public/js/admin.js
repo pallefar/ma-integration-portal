@@ -2982,8 +2982,6 @@ document.addEventListener('DOMContentLoaded', () => {
     ['admin-role-visibility-card', 'admin-custom-ma-card', 'admin-db-migration-card'].forEach((id) => {
       hideEl(document.getElementById(id));
     });
-    const zipLink = document.querySelector('a[href="/api/admin/download-zip"]');
-    hideEl(zipLink && zipLink.closest ? zipLink.closest('.card') : zipLink);
     // Header pills that write configuration / switch inline editing.
     hideEl(document.getElementById('demo-mode-switcher-container'));
     hideEl(document.getElementById('edit-mode-switcher-container'));

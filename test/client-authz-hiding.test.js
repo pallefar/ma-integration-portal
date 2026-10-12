@@ -848,6 +848,10 @@ const ADMIN_SRC = readPublic('js', 'admin.js');
 const CONFIG_TABS = ['courses', 'slides', 'pages', 'translations', 'menus', 'banners', 'media'];
 const KEPT_TABS = ['projects', 'deals', 'modules', 'departments', 'processes', 'employees', 'hrbp', 'communication', 'system'];
 
+// Phase 14 / 14-08 (D-14-08 a) AMENDMENT: the "Portable IMO App Package" card was removed from
+// admin.html, so this harness no longer maps a download-zip link/card and the item-8 row no longer
+// asserts it is hidden - the card cannot exist in any mode (test/legacy-hazards-client.test.js
+// pins its absence). The reset-M&A / migration guard rows and card hiding below are unchanged.
 function adminGateHarness(win, opts) {
   const o = Object.assign({ editMode: false }, opts);
   const btns = {};
@@ -869,8 +873,6 @@ function adminGateHarness(win, opts) {
   };
   const settingsCard = fakeEl();
   const settingsForm = fakeEl({ closest: (s) => (s === '.card' ? settingsCard : null) });
-  const zipCard = fakeEl();
-  const zipLink = fakeEl({ closest: (s) => (s === '.card' ? zipCard : null) });
   const named = {
     'settings-form': settingsForm,
     'admin-role-visibility-card': fakeEl(),
@@ -892,7 +894,6 @@ function adminGateHarness(win, opts) {
       return m && btns[m[1]] ? [btns[m[1]]] : [];
     },
     querySelector: (sel) => {
-      if (sel === 'a[href="/api/admin/download-zip"]') return zipLink;
       if (sel === '.admin-tab-btn[data-tab="projects"]') return btns.projects;
       if (sel === '.admin-tab-btn.active') return o.activeKey ? btns[o.activeKey] : btns.projects;
       return null;
@@ -904,7 +905,7 @@ function adminGateHarness(win, opts) {
     document,
     localStorage: { getItem: (k) => (k in store_ ? store_[k] : null), setItem: (k, v) => { store_[k] = String(v); } },
   }, ['applyConfigWriteGate']);
-  return { btns, panels, groups, named, settingsCard, zipCard, store_, classRemoved, projectsClicks, run: ex.applyConfigWriteGate };
+  return { btns, panels, groups, named, settingsCard, store_, classRemoved, projectsClicks, run: ex.applyConfigWriteGate };
 }
 
 test('item 8 (vm): the configuration/content tabs, cards and header pills are hidden; the deal and survey tabs stay', async () => {
@@ -928,7 +929,6 @@ test('item 8 (vm): the configuration/content tabs, cards and header pills are hi
   assert.strictEqual(h.named['admin-role-visibility-card'].hidden, true);
   assert.strictEqual(h.named['admin-custom-ma-card'].hidden, true);
   assert.strictEqual(h.named['admin-db-migration-card'].hidden, true, 'database configuration');
-  assert.strictEqual(h.zipCard.hidden, true, 'the admin-only package download');
   assert.strictEqual(h.named['demo-mode-switcher-container'].hidden, true);
   assert.strictEqual(h.named['edit-mode-switcher-container'].hidden, true);
   assert.strictEqual(h.store_.adminEditMode, 'false', 'a stale edit-mode flag is cleared');
