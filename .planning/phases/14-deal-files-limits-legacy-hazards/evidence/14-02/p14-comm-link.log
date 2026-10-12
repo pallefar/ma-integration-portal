@@ -1,0 +1,38 @@
+phase14-files: playwright@1.63.0; csp-mode=product default; evidence dir .planning/phases/14-deal-files-limits-legacy-hazards/evidence/14-02
+
+=== lane real: commLink ===
+[lane:real] PASS - server booted (CSP_MODE=product default), /api/auth/mode answers :: {"mode":"real","demoOpen":false,"accountsWritable":true}
+[lane:real] PASS - bootstrap-admin created the first admin
+[commLink@real] PASS - IL bound to deal A sent a comm (201, deal-store URL) :: /api/files/communications/comm_mv4ry4lhddf9d919.html
+[commLink@real] PASS - PMO bound to deal A sent a comm (201, deal-store URL) :: /api/files/communications/comm_mv4ry4my9b1c7e3d.html
+[commLink@real] PASS - il-desktop-1440: the popup's document request carried the ma_session cookie :: cookie header present (value not logged)
+[commLink@real] PASS - il-desktop-1440: the popup answered 200 :: 200
+[commLink@real] PASS - il-desktop-1440: content-security-policy equals the D-14-02 comm string :: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'
+[commLink@real] PASS - il-desktop-1440: content-type text/html, cache-control no-store, nosniff :: {"type":"text/html; charset=utf-8","cache":"no-store","nosniff":"nosniff"}
+[commLink@real] PASS - il-desktop-1440: the subject is visible in the popup :: subject text found
+[commLink@real] PASS - il-phone-390: the popup's document request carried the ma_session cookie :: cookie header present (value not logged)
+[commLink@real] PASS - il-phone-390: the popup answered 200 :: 200
+[commLink@real] PASS - il-phone-390: content-security-policy equals the D-14-02 comm string :: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'
+[commLink@real] PASS - il-phone-390: content-type text/html, cache-control no-store, nosniff :: {"type":"text/html; charset=utf-8","cache":"no-store","nosniff":"nosniff"}
+[commLink@real] PASS - il-phone-390: the subject is visible in the popup :: subject text found
+[commLink@real] PASS - pmo-desktop-1440: the popup's document request carried the ma_session cookie :: cookie header present (value not logged)
+[commLink@real] PASS - pmo-desktop-1440: the popup answered 200 :: 200
+[commLink@real] PASS - pmo-desktop-1440: content-security-policy equals the D-14-02 comm string :: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'
+[commLink@real] PASS - pmo-desktop-1440: content-type text/html, cache-control no-store, nosniff :: {"type":"text/html; charset=utf-8","cache":"no-store","nosniff":"nosniff"}
+[commLink@real] PASS - pmo-desktop-1440: the subject is visible in the popup :: subject text found
+[commLink@real] PASS - pmo-phone-390: the popup's document request carried the ma_session cookie :: cookie header present (value not logged)
+[commLink@real] PASS - pmo-phone-390: the popup answered 200 :: 200
+[commLink@real] PASS - pmo-phone-390: content-security-policy equals the D-14-02 comm string :: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'
+[commLink@real] PASS - pmo-phone-390: content-type text/html, cache-control no-store, nosniff :: {"type":"text/html; charset=utf-8","cache":"no-store","nosniff":"nosniff"}
+[commLink@real] PASS - pmo-phone-390: the subject is visible in the popup :: subject text found
+[commLink@real] PASS - IL bound to deal B (member of A) gets 404 at the same URL :: 404
+[commLink@real] PASS - the 404 body carries neither the subject nor the comm id :: {"error":"Not found"}
+[commLink@real] PASS - an anonymous context gets 401 :: 401
+[commLink@real] PASS - the 401 body does not carry the subject :: {"error":"Login required.","authRequired":true}
+[commLink@real] PASS - an employee of deal A gets 403 (role-read rule) :: 403
+[lane:real] PASS - real-lane child left the public/ tree byte-identical (sha256 tree hash) :: 52b698cbb2acedb1
+[data-integrity] PASS - committed data/demo.db and data/control.db (+ -wal) sha256 unchanged :: 4 value(s) identical
+[data-integrity] PASS - `git status --porcelain -- data public` unchanged :: clean
+
+32 PASS, 0 FAIL.
+EXIT=0
