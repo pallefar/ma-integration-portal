@@ -3838,6 +3838,14 @@ app.get('/api/media', (req, res) => {
 });
 
 app.post('/api/media', (req, res) => {
+  // [security] D-14-01 / PD-13: the file lane follows the RESOLVED STORE. A
+  // deal-bound request keeps its media in that deal's file store (every mode); the
+  // demo store keeps the legacy public/uploads layout (outside real mode only); in
+  // real-deal mode a request that did not resolve to a deal is refused BEFORE the
+  // payload is judged or anything is written, with a fixed body that carries no
+  // `conflict` key (the client's conflict dialog keys on `conflict: true`).
+  const lane = dealFiles.fileLane(req.dealContext);
+  if (lane.lane === 'refused') return res.status(409).json(dealFiles.DEAL_REQUIRED_BODY);
   const db = readDb();
   db.media = db.media || [];
   // VAL-01: presence is now owned exclusively by validators/cms.js's MediaUploadSchema.
@@ -3847,19 +3855,41 @@ app.post('/api/media', (req, res) => {
   // stored — final extension AND declared type AND magic bytes AND <= 10 MiB decoded
   // (lib/slideUpload.js checkMediaUpload). The verdict is reached BEFORE any fs call:
   // a refusal creates nothing, not even the directory. Fixed bodies, never echoing input.
-  const verdict = slideUpload.checkMediaUpload({ fileName, fileData, declaredType: kind });
+  // Phase 14 (D-14-04): the same single verdict also judges the LANE quota
+  // (MA_MEDIA_QUOTA_MB) over the lane's own directory, so one deal (or the demo lane)
+  // can never fill another's disk; the stored name of a deal file is server-minted
+  // (media_<id>.<ext>) and its record carries no original file name (D-14-02).
+  const verdict = slideUpload.checkMediaUpload({ fileName, fileData, declaredType: kind }, {
+    dir: lane.lane === 'deal' ? dbFiles.dealFilesDir(lane.dealId, 'media') : dealFiles.demoLaneDir('media'),
+  });
   if (!verdict.ok) return res.status(verdict.status).json(verdict.body);
+  let publishedDealFile = null; // the deal-lane file name THIS request published
+  let publishedDemoPath = null; // the demo-lane path THIS request wrote
   try {
-    const uploadDir = path.join(__dirname, 'public', 'uploads');
-    if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
-    const safeName = verdict.safeName;
-    const stored = `${Date.now()}_${safeName}`;
-    fs.writeFileSync(path.join(uploadDir, stored), verdict.buffer);
-    const item = { id: newId('media'), fileName: safeName, kind: verdict.mime, url: `/uploads/${stored}`, timestamp: new Date().toISOString() };
+    let item;
+    if (lane.lane === 'deal') {
+      const mediaId = newId('media');
+      const storedName = `${mediaId}.${verdict.ext}`;
+      const writtenFile = dealFiles.writeDealFile(lane.dealId, 'media', storedName, verdict.buffer);
+      publishedDealFile = storedName;
+      item = { id: mediaId, kind: verdict.mime, url: `/api/files/media/${storedName}`, fileBytes: writtenFile.bytes, fileSha256: writtenFile.sha256, timestamp: new Date().toISOString() };
+    } else {
+      const uploadDir = dealFiles.demoLaneDir('media');
+      if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+      const safeName = verdict.safeName;
+      const stored = `${Date.now()}_${safeName}`;
+      publishedDemoPath = path.join(uploadDir, stored);
+      fs.writeFileSync(publishedDemoPath, verdict.buffer);
+      item = { id: newId('media'), fileName: safeName, kind: verdict.mime, url: `/uploads/${stored}`, timestamp: new Date().toISOString() };
+    }
     db.media.push(item);
     writeDb(db);
     res.json({ success: true, media: item });
   } catch (e) {
+    // [security] T-14-35: a record that was not written must not leave the file this
+    // request published (it would count against the lane quota and no record names it).
+    if (publishedDealFile) dealFiles.unlinkDealFile(lane.dealId, 'media', publishedDealFile);
+    if (publishedDemoPath) { try { fs.unlinkSync(publishedDemoPath); } catch (unlinkErr) { /* never written / already gone */ } }
     // [security] D-06/CONC-01: writeDb() contention must still 503 through
     // the central middleware here — the surrounding fs work (mkdir/write
     // file) keeps its existing generic handling for every other failure.
