@@ -19,6 +19,22 @@
 // listing is unchanged). The variant deletes what it uploaded in `finally`
 // (removing `data/slides` again when the run created it) and compares the slide
 // directory listing before/after.
+//
+// PHASE 14 AMENDMENT (plan 14-04, D-14-02 / D-14-03 / D-14-04; PRD risk note):
+// in the REAL lane every session is bound to the fixture deal, so a slide upload
+// lands in that DEAL's file store and is served only by the gated
+// `GET /api/files/slides/<name>` route (session cookie required). The real lane
+// therefore (a) expects a `/api/files/slides/slidefile_<id>.<ext>` url, (b) fetches
+// it with the author cookie, (c) filters the frame request log by the returned
+// path instead of the `/uploads/slides/` literal, (d) checks presence by GET (and
+// the deal store listing) instead of the runner's slide directory, (e) runs the
+// refusal/quota checks against the deal store (MA_SLIDE_QUOTA_MB bounds each deal
+// now) and (f) asserts the sandboxed iframe's NAVIGATION request carried the
+// SameSite=Strict `ma_session` cookie and answered 200 with SLIDE_SANDBOX_CSP -
+// a missing cookie prints `STOP: session not carried` and the scenario is BLOCKED.
+// No `POST /api/deals/select` is added (the runner fixture already binds every
+// session). The dev, demo-open and dev-defaultdir lanes are behaviourally
+// unchanged: every branch below is guarded by `isReal`.
 'use strict';
 
 const fs = require('fs');
@@ -57,13 +73,16 @@ async function slideSandbox(ctx) {
   const canary = ctx.canary;
   canary.reset();
   const isDefaultDir = ctx.lane === 'dev-defaultdir';
+  const isReal = ctx.lane === 'real';
   const results = [];
   const chk = (step, cond, detail) => { ctx.check(step, cond, detail); results.push(!!cond); };
 
   // dev-defaultdir: the product's default slide directory is <instance data dir>/slides - for this
   // non-real lane <repo>/data/slides (db/dbFiles.js DATA_DIR; lib/slideUpload.js defaultSlidesDir()).
   // The other lanes use the runner-owned temp directory it passed in as MA_SLIDES_UPLOAD_DIR.
-  const dir = isDefaultDir ? path.join(S.REPO_ROOT, 'data', 'slides') : ctx.slidesDir;
+  // Phase 14 (real lane): the deal's own slide store, <MA_DATA_DIR>/deals/<deal>.files/slides.
+  const dealSlidesDir = isReal ? path.join(ctx.dataDir, 'deals', fx.dealId + '.files', 'slides') : null;
+  const dir = isReal ? dealSlidesDir : (isDefaultDir ? path.join(S.REPO_ROOT, 'data', 'slides') : ctx.slidesDir);
   const dirExisted = fs.existsSync(dir);
   const before = listing(dir);
   // The pre-CR-A01 location. Nothing may be written there any more (it is inside the public static root).
@@ -89,11 +108,28 @@ async function slideSandbox(ctx) {
 
     // ---- the probe slide --------------------------------------------------
     const up = await ctx.api(author, 'POST', '/api/slides/upload', { filename: 'p13-probe.html', type: 'text/html', content: probeHtml(canary.origin) });
-    chk('probe slide uploads (200 with a /uploads/slides/ URL)', up.status === 200 && up.json && /^\/uploads\/slides\/[A-Za-z0-9._-]+\.html$/.test(up.json.url || ''), { status: up.status });
+    if (isReal) {
+      chk('probe slide uploads (200 with a /api/files/slides/ deal-store URL)', up.status === 200 && up.json && /^\/api\/files\/slides\/slidefile_[a-z0-9]+\.html$/.test(up.json.url || ''), { status: up.status, url: up.json && up.json.url });
+    } else {
+      chk('probe slide uploads (200 with a /uploads/slides/ URL)', up.status === 200 && up.json && /^\/uploads\/slides\/[A-Za-z0-9._-]+\.html$/.test(up.json.url || ''), { status: up.status });
+    }
     const slideUrl = up.json && up.json.url;
     if (!slideUrl) throw new Error('probe upload returned no URL');
     created.push(path.basename(slideUrl));
-    chk('the uploaded file is in the expected slide directory', fs.existsSync(path.join(dir, path.basename(slideUrl))), { dir: isDefaultDir ? 'data/slides (the default, outside public/)' : 'runner temp dir' });
+    if (isReal) {
+      // Presence by GET (the only way a deal slide is readable) AND in the deal store listing.
+      const present = await fetch(ctx.base + slideUrl, { headers: { Cookie: author } });
+      await present.arrayBuffer();
+      chk('the uploaded slide is present: GET with the author cookie answers 200', present.status === 200, { status: present.status });
+      chk('the uploaded file is in the deal slide store (and nowhere in the per-instance slide dir)',
+        fs.existsSync(path.join(dealSlidesDir, path.basename(slideUrl))) && !fs.existsSync(path.join(ctx.slidesDir, path.basename(slideUrl))),
+        { listing: listing(dealSlidesDir) });
+      const anon = await fetch(ctx.base + slideUrl);
+      await anon.arrayBuffer();
+      chk('a request without the session cookie is refused (401): no URL token, no anonymous read', anon.status === 401, { status: anon.status });
+    } else {
+      chk('the uploaded file is in the expected slide directory', fs.existsSync(path.join(dir, path.basename(slideUrl))), { dir: isDefaultDir ? 'data/slides (the default, outside public/)' : 'runner temp dir' });
+    }
     if (isDefaultDir) {
       chk('default directory: the slide is NOT under the public static root (public/uploads/slides listing unchanged)',
         JSON.stringify(listing(legacyDir)) === JSON.stringify(legacyBefore) && !fs.existsSync(path.join(legacyDir, path.basename(slideUrl))),
@@ -101,7 +137,7 @@ async function slideSandbox(ctx) {
     }
 
     // ---- served headers (node view of the exact response) -------------------
-    const res = await fetch(ctx.base + slideUrl);
+    const res = await fetch(ctx.base + slideUrl, isReal ? { headers: { Cookie: author } } : undefined);
     const csp = res.headers.get('content-security-policy');
     chk('served slide carries exactly SLIDE_SANDBOX_CSP', csp === SLIDE_SANDBOX_CSP, { csp });
     chk('served slide carries X-Content-Type-Options: nosniff', (res.headers.get('x-content-type-options') || '').toLowerCase() === 'nosniff', null);
@@ -124,9 +160,43 @@ async function slideSandbox(ctx) {
       window.__p13msg = [];
       window.addEventListener('message', (e) => { if (e.data && e.data.p13) window.__p13msg.push({ origin: e.origin, r: e.data.p13 }); });
     });
+    // Phase 14 (PD-15): capture the sandboxed iframe's own navigation request so the
+    // cookie it carried and the response it got can be asserted (real lane only).
+    const navRequests = [];
+    if (isReal) {
+      host.on('request', (rq) => {
+        try {
+          if (rq.url() === ctx.base + slideUrl && rq.isNavigationRequest() && rq.frame().parentFrame() === host.mainFrame()) navRequests.push(rq);
+        } catch (e) { /* detached */ }
+      });
+    }
     await host.evaluate((u) => window.openHtmlSlide(u, 'P13 probe slide'), slideUrl);
     await host.waitForFunction(() => window.__p13msg && window.__p13msg.length > 0, null, { timeout: 20000 }).catch(() => {});
     const msgs = await host.evaluate(() => window.__p13msg.slice());
+    if (isReal) {
+      // D-14-02 / D-14-03 / PD-15: the overlay's sandboxed iframe must reach the gated route WITH the
+      // viewer's SameSite=Strict session cookie (no URL token exists to fall back on).
+      let navCookie = '';
+      let navStatus = null;
+      let navCsp = null;
+      if (navRequests.length) {
+        const rq = navRequests[0];
+        const h = await rq.allHeaders();
+        navCookie = String(h.cookie || '');
+        const resp = await rq.response();
+        if (resp) { navStatus = resp.status(); navCsp = (await resp.allHeaders())['content-security-policy'] || null; }
+      }
+      const carried = /(^|;\s*)ma_session=/.test(navCookie);
+      chk('overlay: the sandboxed iframe navigation request was observed (one document request for the slide url)', navRequests.length >= 1, { n: navRequests.length });
+      chk('overlay: the iframe navigation request carried the ma_session cookie (cookie header, value not logged)', carried, { cookieHeaderPresent: navCookie.length > 0 });
+      chk('overlay: the iframe navigation answered 200', navStatus === 200, { status: navStatus });
+      chk('overlay: the iframe navigation response carried exactly SLIDE_SANDBOX_CSP', navCsp === SLIDE_SANDBOX_CSP, { csp: navCsp });
+      if (!carried || navStatus !== 200) {
+        ctx.say('STOP: session not carried');
+        ctx.say(`slideSandbox@${ctx.lane} BLOCKED: the sandboxed overlay did not reach /api/files/slides with the session`);
+        return;
+      }
+    }
     chk('the framed slide reported its probe results via postMessage', msgs.length === 1, { n: msgs.length });
     const r = (msgs[0] && msgs[0].r) || {};
     const isBlocked = (v) => typeof v === 'string' && v.indexOf('blocked:') === 0;
@@ -144,7 +214,9 @@ async function slideSandbox(ctx) {
     await ctx.settle(host, 600);
 
     // The request log: nothing from the slide frame reached /api or the canary.
-    const fromSlide = host.reqLog.filter((q) => q.frame.indexOf('/uploads/slides/') !== -1);
+    // Phase 14: in the real lane the slide frame is identified by the returned deal-store path.
+    const slideFrameMarker = isReal ? slideUrl : '/uploads/slides/';
+    const fromSlide = host.reqLog.filter((q) => q.frame.indexOf(slideFrameMarker) !== -1);
     const apiReached = fromSlide.filter((q) => q.url.indexOf('/api/') !== -1 && q.status !== undefined);
     const apiAttempted = fromSlide.filter((q) => q.url.indexOf('/api/') !== -1);
     chk('framed: no /api request from the slide frame reached the server', apiReached.length === 0,
@@ -167,7 +239,7 @@ async function slideSandbox(ctx) {
     chk('top-level: localStorage access failed', isBlocked(tr.storage), tr.storage);
     chk('top-level: beacon fetch to the canary failed', isBlocked(tr.beacon), tr.beacon);
     chk('top-level: the document origin is opaque ("null") even with no frame', tr.origin === 'null', tr.origin);
-    chk('top-level: no request reached /api or the canary', top.reqLog.filter((q) => (q.url.indexOf('/api/') !== -1 || q.url.indexOf(canary.origin) === 0) && q.status !== undefined && q.frame.indexOf('/uploads/slides/') !== -1).length === 0, null);
+    chk('top-level: no request reached /api or the canary', top.reqLog.filter((q) => (q.url.indexOf('/api/') !== -1 || q.url.indexOf(canary.origin) === 0) && q.status !== undefined && q.frame.indexOf(slideFrameMarker) !== -1).length === 0, null);
     chk('top-level: canary server saw zero hits', canary.hits().length === 0, canary.hits().slice(0, 3));
 
     // ---- library limits (real + dev; the default directory is not filled) ----
