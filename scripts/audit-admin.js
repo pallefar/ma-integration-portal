@@ -20,7 +20,10 @@
 // removal an earlier purge could not complete (`FINISHED-REMOVAL ...`). A purge
 // whose file removal is blocked (a Windows handle held by another process) exits
 // 2 with a busy message AFTER the trail was purged and recorded; run the same
-// command again to finish removing the deal's files.
+// command again to finish removing the deal's files. Any other removal failure
+// (EACCES, ENOTEMPTY, ...) also exits 2 after recording `deal-files-remove-failed`,
+// printing `audit-admin failed: <CODE>` only - never a path; the same rerun
+// finishes the removal.
 //
 // [security]
 //   - Nothing here is ever scheduled: seal and purge are explicit commands with
@@ -269,6 +272,16 @@ async function run(argv, opts) {
   return 0;
 }
 
+/**
+ * The only part of an unexpected failure the CLI prints: a plain error CODE
+ * (EACCES, ENOTEMPTY, ...) or, with none, a fixed sentence. [security] Never
+ * e.message - a Node fs error embeds the absolute store path (and the deal id).
+ */
+function failureDetail(e) {
+  const code = e && typeof e.code === 'string' && /^[A-Z][A-Z0-9_]{1,39}$/.test(e.code) ? e.code : null;
+  return code || 'unexpected error (no detail is printed)';
+}
+
 async function main() {
   // The real-host tool: default the mode BEFORE any db module is required.
   if (!process.env.MA_MODE) process.env.MA_MODE = 'real';
@@ -284,7 +297,7 @@ async function main() {
       ? 'audit-admin: a deal file is held open by another process (busy); the purge is recorded - run the same command again to finish removing the deal files.'
       : busy
         ? 'audit-admin: the audit database is busy; try again in a moment.'
-        : `audit-admin failed: ${e && e.message ? e.message : e}`);
+        : `audit-admin failed: ${failureDetail(e)}`);
     process.exitCode = 2;
   }
 }

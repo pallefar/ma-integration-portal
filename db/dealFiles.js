@@ -336,11 +336,14 @@ function treeTotals(root) {
  *
  * Returns { removed: true, count, bytes }, or { removed: false } — recording
  * nothing — for `legacy`, an id failing DEAL_ID_RE, or an absent root (so a
- * rerun or a second delete is idempotent). EBUSY/EPERM (a Windows handle held by
- * another process) records `deal-files-remove-failed` { trigger, code } and then
- * throws an error whose code is SQLITE_BUSY_FSLOCK, which the central error
- * middleware answers as the fixed 503 + Retry-After (the controlStore.deleteDeal
- * remap precedent); the retry removes what is left.
+ * rerun or a second delete is idempotent). ANY removal failure records
+ * `deal-files-remove-failed` { trigger, code } (code 'UNKNOWN' when it is not a
+ * plain token) right after the removal row. EBUSY/EPERM (a Windows handle held by
+ * another process) then throws an error whose code is SQLITE_BUSY_FSLOCK, which
+ * the central error middleware answers as the fixed 503 + Retry-After (the
+ * controlStore.deleteDeal remap precedent); the retry removes what is left. Every
+ * other failure (EACCES, EIO, ENOTEMPTY, ...) throws a path-free error carrying
+ * the plain code, so the route answers 500 and the CLI prints the code only.
  */
 function removeDealFiles(dealId, opts) {
   const { recordEvent, trigger } = opts || {};
@@ -355,14 +358,28 @@ function removeDealFiles(dealId, opts) {
   try {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 2, retryDelay: 25 });
   } catch (e) {
-    if (e && (e.code === 'EBUSY' || e.code === 'EPERM')) {
-      recordEvent({ action: 'deal-files-remove-failed', after: { trigger, code: e.code } });
-      const busy = new Error(`db/dealFiles.js: removeDealFiles() could not remove the deal file store — held open by another process (${e.code})`);
+    // [security] The `deal-files-removed` row above already claims the removal, so
+    // EVERY failure leaves a `deal-files-remove-failed` row beside it (a trail that
+    // says "removed" for a tree still on disk is the wrong failure mode for a legal
+    // control). The code is recorded only when it is a plain token; anything else
+    // (no code, a path-shaped value) is 'UNKNOWN' - never echoed.
+    const code = e && typeof e.code === 'string' && /^[A-Z][A-Z0-9_]{1,39}$/.test(e.code) ? e.code : 'UNKNOWN';
+    recordEvent({ action: 'deal-files-remove-failed', after: { trigger, code } });
+    if (code === 'EBUSY' || code === 'EPERM') {
+      const busy = new Error(`db/dealFiles.js: removeDealFiles() could not remove the deal file store — held open by another process (${code})`);
       busy.code = 'SQLITE_BUSY_FSLOCK';
       busy.cause = e;
       throw busy;
     }
-    throw e;
+    // Any other failure stays a REAL failure (the route answers 500, not the
+    // retryable 503). Node's fs error message embeds the absolute store path and
+    // the central handler logs err.stack, so it is re-thrown under a fixed,
+    // path-free message that keeps only the plain code; the original rides on
+    // `cause` for in-process diagnosis and is never printed.
+    const failure = new Error(`db/dealFiles.js: removeDealFiles() could not remove the deal file store (${code})`);
+    if (code !== 'UNKNOWN') failure.code = code;
+    failure.cause = e;
+    throw failure;
   }
   return { removed: true, count: totals.count, bytes: totals.bytes };
 }
