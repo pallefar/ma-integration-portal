@@ -9241,6 +9241,137 @@ app.post('/api/pulses', (req, res) => {
   res.status(201).json({ success: true, pulse: newPulse });
 });
 
+// ---- Deal files (SAFE-04 / D-14-02) ----
+//
+// [security] R1-06 / R1-10 (Phase 14): a deal's communications, media and slide
+// uploads are read ONLY here. They are stored in the per-deal file store
+// (db/dealFiles.js, <DEALS_DIR>/<dealId>.files/<kind>/), outside every static
+// root, and these three GET routes sit behind the consolidated /api gate: a
+// session is mandatory, the resolver has already bound the request to the
+// session's deal (a non-member got 403 there), and the role check ran against
+// ROLE_READ_POLICY (`/api/files/<kind>` rows mirror each file's OWNER
+// collection). What is left for the handler is exactly: name -> deal -> record
+// -> file -> audit -> bytes.
+//
+// One handler serves all three kinds (PD-4). It never uses res.sendFile or
+// express.static: both add Range, ETag and Last-Modified (a cacheable,
+// conditionally-revalidated MNPI body) and resolve paths with the platform path
+// module. Headers are set explicitly and the body is streamed from the already
+// validated descriptor. Every refusal is the same fixed 404, unaudited — a
+// probe learns nothing about which ids, deals or names exist.
+const dealFiles = require('./db/dealFiles');
+const { createFileReadAuditor } = require('./lib/fileReadAudit');
+
+// [security] D-14-03: windowed `deal-file-read` auditor (lib/fileReadAudit.js).
+// `app.fileReadClock` is a TEST-ONLY seam (a function returning a Date or epoch
+// ms, the `app.auditClock` precedent); it is ignored in real-deal mode, so a
+// production host can never have its read-audit window driven by a setter.
+const fileReadAuditor = createFileReadAuditor({
+  now: () => {
+    if (!dbFiles.IS_REAL_MODE && typeof app.fileReadClock === 'function') {
+      const t = app.fileReadClock();
+      return t instanceof Date ? t.getTime() : Number(t);
+    }
+    return Date.now();
+  },
+  // Looked up at CALL time so a test (or a later plan) that swaps the hook is honoured.
+  write: (event) => auditHook.recordSecurityEvent(event),
+});
+// On `app`, not module.exports (the denialAuditor precedent): a test can flush
+// and inspect the window state without touching the export tail.
+app.fileReadAuditor = fileReadAuditor;
+
+function serveDealFile(kind) {
+  const urlPrefix = `/api/files/${kind}/`;
+  return (req, res) => {
+    const notFound = () => res.status(404).json({ error: 'Not found' });
+    const name = req.params.file;
+    // (1) The per-kind regex is the ONLY name gate and runs before anything else:
+    // `:file` was decoded by Express, so `%2F`, `%5C`, `..`, a case variant or a
+    // trailing dot/space is just a string that fails it.
+    if (!dealFiles.isFileName(kind, name)) return notFound();
+    // (2) Only a deal-bound request has a file store. The demo store never does
+    // (its files stay in the legacy layout), and a failed bind already answered 403.
+    const ctx = req.dealContext;
+    if (!ctx || ctx.kind !== 'deal' || !req.portalUser) return notFound();
+    const dealId = ctx.dealId;
+    const fileId = name.slice(0, name.lastIndexOf('.'));
+
+    // (3) The record must be IN the bound deal's database and must point at this
+    // exact URL: a file another deal (or a failed write) left behind has no
+    // record here. Slides are owned by the deal's slides directory, no record.
+    // A kind marked `clearanceScoped` in FILE_KINDS must call recordVisibleTo()
+    // here before serving - none is today (Phase 18 seam, flag only).
+    if (kind === 'communications') {
+      const db = readCollections(['communications', 'customCommunications']);
+      const want = urlPrefix + name;
+      const hit = (db.communications || []).concat(db.customCommunications || [])
+        .some((c) => c && c.id === fileId && c.htmlEmailPath === want);
+      if (!hit) return notFound();
+    } else if (kind === 'media') {
+      const db = readCollections(['media']);
+      const want = urlPrefix + name;
+      if (!(db.media || []).some((m) => m && m.id === fileId && m.url === want)) return notFound();
+    }
+
+    // (4) lstat regular file -> O_NOFOLLOW open -> fstat regular file.
+    const opened = dealFiles.openDealFile(dealId, kind, name);
+    if (!opened) return notFound();
+
+    // (5) AUDIT BEFORE THE FIRST BYTE. HEAD is audited like GET (it proves the
+    // file exists). A throw here (a busy audit.db) leaves the descriptor to be
+    // closed and propagates to the central error middleware: the caller gets the
+    // fixed 503 JSON and zero file bytes.
+    try {
+      fileReadAuditor.startSweeper(); // idempotent, unref'd
+      fileReadAuditor.record({
+        actor: req.portalUser,
+        dealId,
+        kind,
+        file: name,
+        request: requestMeta(req),
+      });
+    } catch (e) {
+      try { fs.closeSync(opened.fd); } catch (closeErr) { /* ignore */ }
+      throw e;
+    }
+
+    // (6) Explicit headers + Content-Length + the bytes from the descriptor.
+    const hdr = dealFiles.responseHeadersFor(kind, dealFiles.extOf(name));
+    res.status(200);
+    res.setHeader('Content-Type', hdr.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('Content-Disposition', `inline; filename="${name}"`);
+    if (hdr.csp) {
+      // The sandbox document CSP REPLACES the app CSP (never merged with it), and
+      // a later report-only phase must not need to know about deal files.
+      res.setHeader('Content-Security-Policy', hdr.csp);
+      res.removeHeader('Content-Security-Policy-Report-Only');
+    }
+    res.setHeader('Content-Length', String(opened.size));
+    if (req.method === 'HEAD' || opened.size === 0) {
+      try { fs.closeSync(opened.fd); } catch (closeErr) { /* ignore */ }
+      return res.end();
+    }
+    const stream = fs.createReadStream(null, { fd: opened.fd, autoClose: true, start: 0, end: opened.size - 1 });
+    stream.on('error', () => {
+      // Headers are out: the only honest signal left is a torn response.
+      res.destroy();
+    });
+    res.on('close', () => stream.destroy());
+    return stream.pipe(res);
+  };
+}
+
+// [security] D-14-02: one route per kind, one handler. Express answers HEAD from
+// the GET registration. Registered in lowercase canonical form (the read-policy
+// tables are written in it).
+app.get('/api/files/communications/:file', serveDealFile('communications'));
+app.get('/api/files/media/:file', serveDealFile('media'));
+app.get('/api/files/slides/:file', serveDealFile('slides'));
+
 // --- Unified Communications Hub Endpoints ---
 
 // GET Communications Ledger
@@ -9257,17 +9388,20 @@ app.get('/api/communications', (req, res) => {
 app.post('/api/communications/send', (req, res) => {
   // VAL-01: presence is now owned exclusively by validators/people.js's CommunicationSendSchema.
   const { sender, senderRole, recipientType, recipientId, recipientEmail, recipientName, subject, template, body } = req.body;
+  // [security] D-14-01 / T-14-10: the file lane follows the RESOLVED STORE. A
+  // deal-bound request keeps its e-mail in that deal's file store (every mode); the
+  // demo store keeps the legacy public/ layout (outside real mode only); in
+  // real-deal mode a request that did not resolve to a deal is refused BEFORE any
+  // write, with a fixed body that carries no `conflict` key (the client's conflict
+  // dialog keys on `conflict: true`).
+  const lane = dealFiles.fileLane(req.dealContext);
+  if (lane.lane === 'refused') return res.status(409).json(dealFiles.DEAL_REQUIRED_BODY);
+
   const db = readDb();
   const isCustom = db.settings && db.settings.demoMode === false;
 
   const commId = newId('comm');
   const htmlFileName = `${commId}.html`;
-  
-  // Create dynamic directory if it doesn't exist
-  const emailDir = path.join(__dirname, 'public', 'sent_emails');
-  if (!fs.existsSync(emailDir)) {
-    fs.mkdirSync(emailDir, { recursive: true });
-  }
 
   // Compile rich HTML email content
   const htmlContent = compileHtmlEmail({
@@ -9280,9 +9414,22 @@ app.post('/api/communications/send', (req, res) => {
     body
   });
 
-  // Write HTML file persistently
-  const htmlFilePath = path.join(emailDir, htmlFileName);
-  fs.writeFileSync(htmlFilePath, htmlContent, 'utf8');
+  // Write HTML file persistently — FILE FIRST, then the record that points at it,
+  // so a record can never name a file that was not stored.
+  let htmlEmailPath;
+  let stored = null;
+  if (lane.lane === 'deal') {
+    stored = dealFiles.writeDealFile(lane.dealId, 'communications', htmlFileName, Buffer.from(htmlContent, 'utf8'));
+    htmlEmailPath = `/api/files/communications/${htmlFileName}`;
+  } else {
+    // Demo lane: today's path, byte-for-byte unchanged.
+    const emailDir = path.join(__dirname, 'public', 'sent_emails');
+    if (!fs.existsSync(emailDir)) {
+      fs.mkdirSync(emailDir, { recursive: true });
+    }
+    fs.writeFileSync(path.join(emailDir, htmlFileName), htmlContent, 'utf8');
+    htmlEmailPath = `/sent_emails/${htmlFileName}`;
+  }
 
   const newComm = {
     id: commId,
@@ -9296,9 +9443,13 @@ app.post('/api/communications/send', (req, res) => {
     subject,
     template: template || 'custom',
     body,
-    htmlEmailPath: `/sent_emails/${htmlFileName}`,
+    htmlEmailPath,
     status: 'Sent'
   };
+  if (stored) {
+    newComm.fileBytes = stored.bytes;
+    newComm.fileSha256 = stored.sha256;
+  }
 
   if (isCustom) {
     db.customCommunications = db.customCommunications || [];

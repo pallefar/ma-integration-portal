@@ -208,6 +208,33 @@ function dealDbPath(dealId) {
   return path.join(DEALS_DIR, `${dealId}.db`);
 }
 
+// D-14-01 (Phase 14): the file kinds a deal keeps beside its database. This is
+// the ONLY place a deal-file directory path is built (db/dealFiles.js and every
+// caller go through dealFilesDir()), so a caller-supplied string can never be
+// joined into a path any other way.
+const DEAL_FILE_KINDS = Object.freeze(['communications', 'media', 'slides']);
+
+/**
+ * [security] D-14-01 / SAFE-04: where a deal's files live —
+ * `<DEALS_DIR>/<dealId>.files` (kind omitted) or
+ * `<DEALS_DIR>/<dealId>.files/<kind>`. Same rule as dealDbPath(): throws (never
+ * sanitises) for an id failing the case-sensitive DEAL_ID_RE and for a kind that
+ * is not one of DEAL_FILE_KINDS, so a separator, `..` or a case variant can
+ * never escape DEALS_DIR. The directory lives beside the deal database — never
+ * under public/ — so no static handler can resolve a path into it.
+ */
+function dealFilesDir(dealId, kind) {
+  if (typeof dealId !== 'string' || !DEAL_ID_RE.test(dealId)) {
+    throw new Error(`db/dbFiles.js: dealFilesDir() rejected invalid dealId: ${JSON.stringify(dealId)}`);
+  }
+  const root = path.join(DEALS_DIR, `${dealId}.files`);
+  if (kind === undefined) return root;
+  if (typeof kind !== 'string' || !DEAL_FILE_KINDS.includes(kind)) {
+    throw new Error(`db/dbFiles.js: dealFilesDir() rejected invalid file kind: ${JSON.stringify(kind)}`);
+  }
+  return path.join(root, kind);
+}
+
 // D-10-01: every identity a path can be known by — the lexical absolute path
 // AND, when the file exists, its realpath (defeats symlinks and
 // `./data/../data/control.db` spellings).
@@ -660,6 +687,8 @@ module.exports = {
   AUDIT_PARTITION_SCHEMA_PATH,
   DEAL_ID_RE,
   dealDbPath,
+  DEAL_FILE_KINDS,
+  dealFilesDir,
   auditPartitionPath,
   auditPartitionListed,
   resolveAuditPartitionId,

@@ -217,6 +217,7 @@ browser hiding a control is a convenience, never the enforcement.
 | `/api/reports` | yes | yes | yes | no | IMO exports and the report pack aggregate every deal dataset. |
 | `/api/employees` | yes | yes | yes | no | The named roster (names, e-mails, departments). |
 | `/api/communications` | yes | yes | yes | no | Communications log can name affected populations pre-announcement. |
+| `/api/files/communications` | yes | yes | yes | no | Rendered communication e-mails: the same rule as the communications log that owns them. |
 | `/api/projects` | yes | yes | yes | no | Project list carries target and project names. |
 | `/api/processes` | yes | yes | yes | no | Process integration catalog (sending to receiving). |
 | `/api/assessments` | yes | yes | yes | no | Named assessment results. |
@@ -232,6 +233,7 @@ browser hiding a control is a convenience, never the enforcement.
 | `/api/modules` | yes | yes | yes | yes | Learning modules. |
 | `/api/questions` | yes | yes | yes | yes | Assessment questions a respondent needs. |
 | `/api/slides` | yes | yes | yes | yes | Slide content. |
+| `/api/files/slides` | yes | yes | yes | yes | Uploaded slide files: the same rule as the slide content that owns them. |
 | `/api/courses` | yes | yes | yes | yes | Learning courses. |
 | `/api/lessons` | yes | yes | yes | yes | Learning lessons. |
 | `/api/i18n` | yes | yes | yes | yes | Translations. |
@@ -239,6 +241,7 @@ browser hiding a control is a convenience, never the enforcement.
 | `/api/pages` | yes | yes | yes | yes | CMS pages. |
 | `/api/banners` | yes | yes | yes | yes | Banners. |
 | `/api/media` | yes | yes | yes | yes | CMS media. |
+| `/api/files/media` | yes | yes | yes | yes | Uploaded media files: the same rule as the media library that owns them. |
 | `/api/notifications` | yes | yes | yes | yes | The caller's notifications; task and RAID nudges are withheld from roles that cannot read those lanes. |
 | `/api/alerts` | yes | yes | yes | yes | Alerts. |
 | `/api/pulses` | yes | yes | yes | yes | Pulse feed projected per role in a real deal (see Personal data below). |
