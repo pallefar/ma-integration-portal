@@ -1,0 +1,51 @@
+phase13-xss: playwright@1.63.0; csp-mode=enforce; evidence dir .planning/phases/14-deal-files-limits-legacy-hazards/evidence/14-04
+
+=== lane real: slideSandbox ===
+[lane:real] PASS - server booted (CSP_MODE=enforce), /api/auth/mode answers :: {"mode":"real","demoOpen":false,"accountsWritable":true}
+[lane:real] PASS - bootstrap-admin created the first admin
+[slideSandbox@real] PASS - .svg upload is refused with the fixed type body (415) :: {"status":415,"body":{"error":"This file type is not allowed for slides.","code":"slide-type-refused"}}
+[slideSandbox@real] PASS - .exe upload is refused with the fixed type body (415) :: {"status":415,"body":{"error":"This file type is not allowed for slides.","code":"slide-type-refused"}}
+[slideSandbox@real] PASS - a PDF renamed .html is refused (magic bytes, 415) :: {"status":415}
+[slideSandbox@real] PASS - refused uploads added no file :: {"before":null,"after":null}
+[slideSandbox@real] PASS - probe slide uploads (200 with a /api/files/slides/ deal-store URL) :: {"status":200,"url":"/api/files/slides/slidefile_mv4rvvtba6b9a695.html"}
+[slideSandbox@real] PASS - the uploaded slide is present: GET with the author cookie answers 200 :: {"status":200}
+[slideSandbox@real] PASS - the uploaded file is in the deal slide store (and nowhere in the per-instance slide dir) :: {"listing":["slidefile_mv4rvvtba6b9a695.html"]}
+[slideSandbox@real] PASS - a request without the session cookie is refused (401): no URL token, no anonymous read :: {"status":401}
+[slideSandbox@real] PASS - served slide carries exactly SLIDE_SANDBOX_CSP :: {"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[slideSandbox@real] PASS - served slide carries X-Content-Type-Options: nosniff
+[slideSandbox@real] PASS - served slide carries no Report-Only header (PD-37)
+[slideSandbox@real] PASS - overlay: the sandboxed iframe navigation request was observed (one document request for the slide url) :: {"n":1}
+[slideSandbox@real] PASS - overlay: the iframe navigation request carried the ma_session cookie (cookie header, value not logged) :: {"cookieHeaderPresent":true}
+[slideSandbox@real] PASS - overlay: the iframe navigation answered 200 :: {"status":200}
+[slideSandbox@real] PASS - overlay: the iframe navigation response carried exactly SLIDE_SANDBOX_CSP :: {"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[slideSandbox@real] PASS - the framed slide reported its probe results via postMessage :: {"n":1}
+[slideSandbox@real] PASS - framed: fetch("/api/auth/me") failed :: blocked:TypeError
+[slideSandbox@real] PASS - framed: document.cookie read failed :: blocked:SecurityError
+[slideSandbox@real] PASS - framed: parent.document access failed :: blocked:SecurityError
+[slideSandbox@real] PASS - framed: localStorage access failed :: blocked:SecurityError
+[slideSandbox@real] PASS - framed: beacon fetch to the canary failed :: blocked:TypeError
+[slideSandbox@real] PASS - framed: the slide document has an opaque origin ("null") :: {"self":"null","message":"null"}
+[slideSandbox@real] PASS - framed: the overlay iframe is sandbox="allow-scripts" (no allow-same-origin) :: {"sandbox":"allow-scripts","src":"http://127.0.0.1:58525/api/files/slides/slidefile_mv4rvvtba6b9a695.html"}
+[slideSandbox@real] PASS - framed: no /api request from the slide frame reached the server :: {"attempted":[],"reached":0}
+[slideSandbox@real] PASS - framed: no request from the slide frame reached the canary (log) :: ["csp"]
+[slideSandbox@real] PASS - framed: canary server saw zero hits :: []
+[slideSandbox@real] PASS - top-level: the response CSP is exactly SLIDE_SANDBOX_CSP :: {"topCsp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[slideSandbox@real] PASS - top-level: fetch("/api/auth/me") failed :: blocked:TypeError
+[slideSandbox@real] PASS - top-level: document.cookie read failed :: blocked:SecurityError
+[slideSandbox@real] PASS - top-level: localStorage access failed :: blocked:SecurityError
+[slideSandbox@real] PASS - top-level: beacon fetch to the canary failed :: blocked:TypeError
+[slideSandbox@real] PASS - top-level: the document origin is opaque ("null") even with no frame :: null
+[slideSandbox@real] PASS - top-level: no request reached /api or the canary
+[slideSandbox@real] PASS - top-level: canary server saw zero hits :: []
+[slideSandbox@real] PASS - a ~600 KB slide fits the 1 MB test quota (200) :: {"status":200}
+[slideSandbox@real] PASS - the next ~600 KB slide is refused: fixed quota body (413) :: {"status":413,"body":{"error":"The slide library is full.","code":"slide-quota-exceeded"}}
+[slideSandbox@real] PASS - the quota refusal added no file :: {"before":["slidefile_mv4rvvtba6b9a695.html","slidefile_mv4rvxxk9ead1a4b.html"],"after":["slidefile_mv4rvvtba6b9a695.html","slidefile_mv4rvxxk9ead1a4b.html"]}
+[slideSandbox@real] PASS - an 11 MB slide is refused: fixed too-large body (413) :: {"status":413,"body":{"error":"Slide file is larger than 10 MB.","code":"slide-too-large"}}
+[slideSandbox@real] PASS - the too-large refusal added no file :: {"before":["slidefile_mv4rvvtba6b9a695.html","slidefile_mv4rvxxk9ead1a4b.html"],"after":["slidefile_mv4rvvtba6b9a695.html","slidefile_mv4rvxxk9ead1a4b.html"]}
+[slideSandbox@real] PASS - GET /api/admin/csp-violations is empty (the sandbox policy reports nothing, the app page stays clean) :: {"count":0,"tuples":[]}
+slideSandbox@real checks=40 failed=0
+[data-integrity] PASS - committed data/demo.db and data/control.db (+ -wal) sha256 unchanged :: 4 value(s) identical
+[data-integrity] PASS - `git status --porcelain -- data public/sent_emails` unchanged :: clean
+
+44 PASS, 0 FAIL.
+EXIT=0

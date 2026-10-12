@@ -3631,10 +3631,31 @@ app.delete('/api/slides/:id', (req, res) => {
   const removed = all.filter(x => x.id === req.params.id);
   db.slides = all.filter(x => x.id !== req.params.id);
   writeDb(db);
-  // WR-A03 (13-REVIEW): once the record delete has committed, remove the uploaded
-  // file it pointed at unless another slide record still references the same URL
-  // (basename only, resolved inside slidesDir() — the stored URL is never a path).
-  for (const s of removed) slideUpload.removeUnreferencedUpload(s && s.url, db.slides);
+  const lane = dealFiles.fileLane(req.dealContext);
+  if (lane.lane === 'deal') {
+    // [security] D-14-04 / T-14-44 / T-14-46: a deal slide is freed (so its quota
+    // returns) once the LAST record naming `/api/files/slides/<name>` is deleted.
+    // The stored url is data, never a path: the name must be exactly a server-minted
+    // slide name (dealFiles.isFileName - the case-sensitive anchored regex that also
+    // refuses every Windows alias: trailing dot, ::$DATA, 8.3 short name, backslash)
+    // and it is resolved only inside THIS deal's slide store.
+    const prefix = '/api/files/slides/';
+    for (const s of removed) {
+      const url = s && s.url;
+      if (typeof url !== 'string' || !url.startsWith(prefix)) continue;
+      const name = url.slice(prefix.length);
+      if (!dealFiles.isFileName('slides', name)) continue;
+      if (db.slides.some((x) => x && x.url === url)) continue;
+      dealFiles.unlinkDealFile(lane.dealId, 'slides', name);
+    }
+  } else if (lane.lane === 'demo') {
+    // WR-A03 (13-REVIEW): once the record delete has committed, remove the uploaded
+    // file it pointed at unless another slide record still references the same URL
+    // (basename only, resolved inside slidesDir() — the stored URL is never a path).
+    for (const s of removed) slideUpload.removeUnreferencedUpload(s && s.url, db.slides);
+  }
+  // Real mode without a deal resolution (lane 'refused'): the record is removed and
+  // no file is touched - no slide file can exist there (uploads are 409).
   res.json({ success: true });
 });
 
@@ -3647,14 +3668,51 @@ app.delete('/api/slides/:id', (req, res) => {
 // refused with a fixed body, and a refusal writes nothing.
 app.post('/api/slides/upload', (req, res) => {
   const b = req.body || {};
+  // [security] D-14-01 / T-14-41: the file lane follows the RESOLVED STORE. A
+  // deal-bound request keeps its slide in that deal's file store (every mode) and
+  // never in a per-instance or static directory; in real-deal mode a request that
+  // did not resolve to a deal is refused BEFORE the checker runs, writing nothing.
+  const lane = dealFiles.fileLane(req.dealContext);
+  if (lane.lane === 'refused') return res.status(409).json(dealFiles.DEAL_REQUIRED_BODY);
   // VAL-01: non-empty-content is owned by validators/cms.js's SlideUploadSchema.
-  const verdict = slideUpload.checkUpload({
+  const input = {
     filename: b.filename,
     type: b.type,
     encoding: b.encoding,
     content: typeof b.content === 'string' ? b.content : '',
-  });
+  };
+  // D-14-04 / T-14-42: in the deal lane MA_SLIDE_QUOTA_MB bounds THIS deal's slide
+  // store (the demo lane keeps the per-instance library, byte-for-byte as before).
+  const verdict = lane.lane === 'deal'
+    ? slideUpload.checkUpload(input, { dir: dbFiles.dealFilesDir(lane.dealId, 'slides'), quotaBytes: slideUpload.quotaBytes() })
+    : slideUpload.checkUpload(input);
   if (!verdict.ok) return res.status(verdict.status).json(verdict.body);
+  if (lane.lane === 'deal') {
+    const slideName = `${newId('slidefile')}.${verdict.ext}`;
+    let published = false;
+    try {
+      const stored = dealFiles.writeDealFile(lane.dealId, 'slides', slideName, verdict.buffer);
+      published = true;
+      // [security] T-14-43: one creation event per stored file, written AFTER the
+      // publish. A failed event write must not leave an unrecorded deal file behind.
+      auditHook.recordSecurityEvent({
+        actor: req.portalUser,
+        action: 'deal-file-created',
+        dealId: lane.dealId,
+        subject: 'slides/' + slideName,
+        after: { kind: 'slides', file: slideName, bytes: stored.bytes, sha256: stored.sha256 },
+        request: requestMeta(req),
+      });
+      return res.json({ success: true, url: '/api/files/slides/' + slideName });
+    } catch (e) {
+      if (published) dealFiles.unlinkDealFile(lane.dealId, 'slides', slideName);
+      // [security] W-4 / D-06 / CONC-01: the audit write is this route's only DB
+      // write; a busy error must reach the central 503 + Retry-After, never this
+      // catch-everything 500.
+      if (isBusyError(e)) throw e;
+      return res.status(500).json({ error: 'Failed to save slide file.' });
+    }
+  }
   const dir = slideUpload.slidesDir();
   try {
     slideUpload.ensureSlidesDir(dir);
