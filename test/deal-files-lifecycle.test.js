@@ -282,4 +282,280 @@ test('delete: EBUSY while removing the files -> fixed busy 503 + Retry-After, th
   assertNoFileNames(id, put.names);
 });
 
-// <<TASK 2 ROWS>>
+// --- Task 2: the DATA-04 purge removes the files, route = CLI --------------------
+
+const PURGE_SEQ_ACTIONS = ['audit-partition-purged', 'audit-partition-purge-refused', 'audit-partition-purge-failed', ...FILE_ACTIONS];
+const CLI_PATH = path.join(__dirname, '..', 'scripts', 'audit-admin.js');
+
+/** Written into the temp dir: a Date shift (retention) and an EBUSY-once fs.rmSync for the CLI child. */
+const PRELOAD = path.join(TMP, 'cli-preload.js');
+fs.writeFileSync(PRELOAD, `'use strict';
+const fs = require('fs');
+const shift = Number(process.env.P14_CLOCK_SHIFT_MS || 0);
+if (shift) {
+  const RealDate = Date;
+  global.Date = new Proxy(RealDate, {
+    construct(target, args, newTarget) {
+      return args.length === 0 ? new target(target.now() + shift) : Reflect.construct(target, args, newTarget);
+    },
+    get(target, prop) {
+      if (prop === 'now') return () => target.now() + shift;
+      return Reflect.get(target, prop, target);
+    },
+  });
+}
+const marker = process.env.P14_EBUSY_ONCE_MARKER;
+if (marker) {
+  const realRm = fs.rmSync;
+  fs.rmSync = function patchedRmSync(p, ...rest) {
+    if (typeof p === 'string' && p.endsWith('.files') && !fs.existsSync(marker)) {
+      fs.writeFileSync(marker, 'thrown');
+      const e = new Error("EBUSY: resource busy or locked, rmdir '" + p + "'");
+      e.code = 'EBUSY';
+      throw e;
+    }
+    return realRm.call(fs, p, ...rest);
+  };
+}
+`);
+
+function cli(args, extraEnv) {
+  return spawnSync(process.execPath, ['-r', PRELOAD, CLI_PATH, ...args], {
+    env: {
+      ...process.env,
+      MA_MODE: 'real',
+      MA_AUDIT_RETENTION_DAYS: '1',
+      P14_CLOCK_SHIFT_MS: String(2 * DAY_MS),
+      ...(extraEnv || {}),
+    },
+    encoding: 'utf8',
+  });
+}
+
+/** Archive, seal and export a deal's trail (the retention clock is NOT advanced here). */
+async function preparedForPurge(label, withFiles) {
+  const id = makeDealWithPartition(label, 3);
+  const put = withFiles ? putThreeFiles(id) : null;
+  controlStore.archiveDeal(id);
+  const sealed = await seal(id);
+  assert.strictEqual(sealed.status, 200, sealed.text);
+  const exported = await exportJsonl(id);
+  assert.strictEqual(exported.status, 200);
+  return { id, put };
+}
+
+/** The purge-related control events of a deal as comparable `{ action, keys }` tuples (oldest first). */
+function purgeSequence(id) {
+  return events(id, PURGE_SEQ_ACTIONS).map((e) => ({ action: e.action, keys: Object.keys(e.after || {}).sort().join(',') }));
+}
+
+function retentionElapsed(fn) {
+  const prevEnv = process.env.MA_AUDIT_RETENTION_DAYS;
+  process.env.MA_AUDIT_RETENTION_DAYS = '1';
+  app.auditClock = () => new Date(Date.now() + 2 * DAY_MS);
+  const restore = () => {
+    delete app.auditClock;
+    if (prevEnv === undefined) delete process.env.MA_AUDIT_RETENTION_DAYS; else process.env.MA_AUDIT_RETENTION_DAYS = prevEnv;
+  };
+  return Promise.resolve().then(fn).then((v) => { restore(); return v; }, (e) => { restore(); throw e; });
+}
+
+test('purge (route): the files are removed inside the purge, after the partition file, with the event recorded first; a no-op rerun records no deal-files event', async () => {
+  const { id, put } = await preparedForPurge('c', true);
+  const partition = dbFiles.auditPartitionPath(id);
+  assert.ok(fs.existsSync(partition) && fs.existsSync(filesRoot(id)));
+
+  const realRecord = auditHook.recordSecurityEvent;
+  const observed = [];
+  auditHook.recordSecurityEvent = function watch(ev) {
+    if (ev && ev.dealId === id && ev.action === 'deal-files-removed') {
+      observed.push({
+        filesRootExists: fs.existsSync(filesRoot(id)),
+        partitionExists: fs.existsSync(partition),
+        purgedRecorded: events(id, ['audit-partition-purged']).length,
+      });
+    }
+    return realRecord.apply(this, arguments);
+  };
+  let res;
+  try {
+    res = await retentionElapsed(() => purge(id));
+  } finally {
+    auditHook.recordSecurityEvent = realRecord;
+  }
+  assert.strictEqual(res.status, 200, res.text);
+  assert.strictEqual(res.json.success, true);
+  assert.strictEqual(res.json.purged, true);
+  assert.deepStrictEqual(res.json.files, { count: put.count, bytes: put.bytes });
+  assert.strictEqual(fs.existsSync(filesRoot(id)), false, '<id>.files/ is gone');
+  for (const suffix of ['', '-wal', '-shm']) assert.strictEqual(fs.existsSync(partition + suffix), false);
+
+  assert.deepStrictEqual(observed, [{ filesRootExists: true, partitionExists: false, purgedRecorded: 1 }],
+    'deal-files-removed is recorded after the partition is gone, before the first deal file is unlinked');
+  const seq = events(id, ['audit-partition-purged', 'deal-files-removed']);
+  assert.deepStrictEqual(seq.map((e) => e.action), ['audit-partition-purged', 'deal-files-removed']);
+  assert.deepStrictEqual(seq[1].after, { count: put.count, bytes: put.bytes, trigger: 'audit-purge' });
+  assertNoFileNames(id, put.names);
+
+  // A rerun with nothing left is the unchanged no-partition refusal, and records no deal-files event.
+  const refusedBefore = events(id, ['audit-partition-purge-refused']).length;
+  const filesEventsBefore = events(id, FILE_ACTIONS).length;
+  const again = await retentionElapsed(() => purge(id));
+  assert.strictEqual(again.status, 409, again.text);
+  assert.deepStrictEqual(again.json, {
+    error: 'This deal has no audit trail on this host.', reason: 'no-partition',
+  });
+  assert.strictEqual(events(id, ['audit-partition-purge-refused']).length, refusedBefore + 1, 'the existing refusal row is still written');
+  assert.strictEqual(events(id, FILE_ACTIONS).length, filesEventsBefore, 'no deal-files event for a no-op rerun');
+
+  // Deleting the deal afterwards removes its database and records no deal-files event.
+  const del = await deleteDeal(id);
+  assert.strictEqual(del.status, 200, del.text);
+  assert.strictEqual(fs.existsSync(dbFiles.dealDbPath(id)), false);
+  assert.strictEqual(events(id, FILE_ACTIONS).length, filesEventsBefore, 'deleting a deal whose files are already gone records nothing');
+});
+
+test('purge (CLI): the same removal and the same event sequence as the route; a second run is REFUSED no-partition with no deal-files event', async () => {
+  const route = await preparedForPurge('cr', true);
+  const viaRoute = await retentionElapsed(() => purge(route.id));
+  assert.strictEqual(viaRoute.status, 200, viaRoute.text);
+
+  const d = await preparedForPurge('cd', true);
+  assert.ok(fs.existsSync(filesRoot(d.id)));
+  const r = cli(['purge', d.id, '--confirm', d.id]);
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, new RegExp(`^PURGED ${d.id} rows=\\d+ head=[0-9a-f]{64} sealedSha256=[0-9a-f]{64} exportSha256=[0-9a-f]{64} files=${d.put.count} bytes=${d.put.bytes}$`, 'm'));
+  assert.strictEqual(fs.existsSync(filesRoot(d.id)), false, '<id>.files/ is gone');
+  assert.strictEqual(fs.existsSync(dbFiles.auditPartitionPath(d.id)), false);
+
+  const cliSeq = purgeSequence(d.id);
+  assert.deepStrictEqual(cliSeq.map((e) => e.action), ['audit-partition-purged', 'deal-files-removed']);
+  assert.deepStrictEqual(cliSeq, purgeSequence(route.id), 'CLI event sequence (actions and after keys) equals the route');
+  const rows = events(d.id, ['deal-files-removed']);
+  assert.deepStrictEqual(rows[0].after, { count: d.put.count, bytes: d.put.bytes, trigger: 'audit-purge' });
+  assert.match(rows[0].actor_username, /^cli:/);
+  assertNoFileNames(d.id, d.put.names);
+
+  const second = cli(['purge', d.id, '--confirm', d.id]);
+  assert.strictEqual(second.status, 1, second.stdout + second.stderr);
+  assert.match(second.stderr, /REFUSED no-partition/);
+  assert.strictEqual(events(d.id, FILE_ACTIONS).length, 1, 'no new deal-files event for the refused rerun');
+});
+
+test('purge (route, EBUSY once): 503 busy with the files left, then the rerun is the distinct finished-removal outcome with ONE rerun-finish event and no refusal row', async () => {
+  const { id, put } = await preparedForPurge('e', true);
+  let left = 1;
+  const { result: busy, thrown } = await withRmSyncFailing(id, 'EBUSY', () => left-- > 0, () => retentionElapsed(() => purge(id)));
+  assert.strictEqual(thrown(), 1);
+  assert.strictEqual(busy.status, 503, busy.text);
+  assert.deepStrictEqual(busy.json, BUSY_BODY);
+  assert.ok(busy.headers.get('retry-after'));
+  assert.ok(fs.existsSync(filesRoot(id)), 'the files are still there');
+  assert.strictEqual(fs.existsSync(dbFiles.auditPartitionPath(id)), false, 'the partition itself was purged');
+  assert.deepStrictEqual(purgeSequence(id).map((e) => e.action), ['audit-partition-purged', 'deal-files-removed', 'deal-files-remove-failed']);
+
+  const refusedBefore = events(id, ['audit-partition-purge-refused']).length;
+  const rerun = await retentionElapsed(() => purge(id));
+  assert.strictEqual(rerun.status, 200, rerun.text);
+  assert.deepStrictEqual(rerun.json, { success: true, purged: false, finishedRemoval: true, files: { count: put.count, bytes: put.bytes } });
+  assert.strictEqual(fs.existsSync(filesRoot(id)), false, '<id>.files/ is gone after the rerun');
+  const finish = events(id, ['deal-files-removed']).filter((e) => e.after && e.after.trigger === 'rerun-finish');
+  assert.strictEqual(finish.length, 1, 'exactly one rerun-finish event');
+  assert.deepStrictEqual(finish[0].after, { count: put.count, bytes: put.bytes, trigger: 'rerun-finish' });
+  assert.strictEqual(events(id, ['audit-partition-purge-refused']).length, refusedBefore, 'no purge-refused row for the finishing rerun');
+
+  const third = await retentionElapsed(() => purge(id));
+  assert.strictEqual(third.status, 409, third.text);
+  assert.strictEqual(third.json.reason, 'no-partition');
+  assert.strictEqual(events(id, ['deal-files-removed']).length, 2, 'the third run records no deal-files event (audit-purge attempt + rerun-finish)');
+  assert.strictEqual(events(id, ['deal-files-remove-failed']).length, 1);
+  assertNoFileNames(id, put.names);
+});
+
+test('purge (CLI, EBUSY once): exit 2 busy, then exit 0 FINISHED-REMOVAL with the same single rerun-finish event as the route; a third run is REFUSED no-partition', async () => {
+  const routeSide = await preparedForPurge('er', true);
+  let left = 1;
+  await withRmSyncFailing(routeSide.id, 'EBUSY', () => left-- > 0, () => retentionElapsed(() => purge(routeSide.id)));
+  const routeRerun = await retentionElapsed(() => purge(routeSide.id));
+  assert.strictEqual(routeRerun.status, 200, routeRerun.text);
+  assert.strictEqual((await retentionElapsed(() => purge(routeSide.id))).status, 409);
+
+  const f = await preparedForPurge('ef', true);
+  const marker = path.join(TMP, `ebusy-${f.id}.marker`);
+  const first = cli(['purge', f.id, '--confirm', f.id], { P14_EBUSY_ONCE_MARKER: marker });
+  assert.strictEqual(first.status, 2, first.stdout + first.stderr);
+  assert.match(first.stderr, /busy|held open/i);
+  assert.ok(fs.existsSync(marker), 'the injected EBUSY was reached');
+  assert.ok(fs.existsSync(filesRoot(f.id)), 'the files are still there');
+  assert.strictEqual(fs.existsSync(dbFiles.auditPartitionPath(f.id)), false, 'the partition was purged before the busy exit');
+
+  const rerun = cli(['purge', f.id, '--confirm', f.id], { P14_EBUSY_ONCE_MARKER: marker });
+  assert.strictEqual(rerun.status, 0, rerun.stdout + rerun.stderr);
+  assert.match(rerun.stdout, new RegExp(`^FINISHED-REMOVAL ${f.id} files=${f.put.count} bytes=${f.put.bytes} \\(the audit trail was already purged; its remaining deal files were removed\\)$`, 'm'));
+  assert.doesNotMatch(rerun.stdout, /^PURGED /m);
+  assert.strictEqual(fs.existsSync(filesRoot(f.id)), false);
+  const finish = events(f.id, ['deal-files-removed']).filter((e) => e.after && e.after.trigger === 'rerun-finish');
+  assert.strictEqual(finish.length, 1, 'exactly one rerun-finish event');
+  assert.deepStrictEqual(finish[0].after, { count: f.put.count, bytes: f.put.bytes, trigger: 'rerun-finish' });
+
+  const third = cli(['purge', f.id, '--confirm', f.id], { P14_EBUSY_ONCE_MARKER: marker });
+  assert.strictEqual(third.status, 1, third.stdout + third.stderr);
+  assert.match(third.stderr, /REFUSED no-partition/);
+
+  // Route and CLI produced the same sequence: purged, files-removed, remove-failed, files-removed (rerun-finish), refused.
+  const cliSeq = purgeSequence(f.id);
+  assert.deepStrictEqual(cliSeq.map((e) => e.action), [
+    'audit-partition-purged', 'deal-files-removed', 'deal-files-remove-failed', 'deal-files-removed', 'audit-partition-purge-refused',
+  ]);
+  assert.deepStrictEqual(cliSeq, purgeSequence(routeSide.id));
+  assertNoFileNames(f.id, f.put.names);
+});
+
+test('purge: a deal that never had files, and the legacy partition, record no deal-files event and purge exactly as before', async () => {
+  const bare = await preparedForPurge('nf', false);
+  const res = await retentionElapsed(() => purge(bare.id));
+  assert.strictEqual(res.status, 200, res.text);
+  assert.strictEqual(res.json.purged, true);
+  assert.deepStrictEqual(res.json.files, { count: 0, bytes: 0 });
+  assert.deepStrictEqual(events(bare.id, FILE_ACTIONS), []);
+
+  // `legacy` (plan 12-13's pre-partition rows): never a deal id, never has a file store.
+  const strayRoot = path.join(dbFiles.DEALS_DIR, 'legacy.files');
+  fs.mkdirSync(path.join(strayRoot, 'communications'), { recursive: true });
+  const stray = path.join(strayRoot, 'communications', 'comm_stray.html');
+  fs.writeFileSync(stray, 'synthetic stray');
+  const auditChain = require('../db/auditChain.js');
+  const legacyFile = dbFiles.auditPartitionPath('legacy');
+  assert.strictEqual(fs.existsSync(legacyFile), false, 'no legacy partition exists in this temp audit dir yet');
+  const conn = dbFiles.openDbFile(legacyFile, dbFiles.AUDIT_PARTITION_SCHEMA_PATH);
+  try {
+    auditChain.appendChained(conn, [{
+      ts: new Date(1700000000000).toISOString(), actor_username: 'legacy', actor_role: 'hrbp', db_kind: 'deal',
+      deal_id: 'legacy', action: 'insert', collection: 'alerts', row_id: 'alert_legacy_1', after_json: JSON.stringify({ i: 1 }),
+    }], { partitionId: 'legacy' });
+  } finally {
+    conn.close();
+  }
+  const sealed = await seal('legacy');
+  assert.strictEqual(sealed.status, 200, sealed.text);
+  assert.strictEqual((await exportJsonl('legacy')).status, 200);
+  const out = await retentionElapsed(() => purge('legacy'));
+  assert.strictEqual(out.status, 200, out.text);
+  assert.strictEqual(out.json.purged, true);
+  assert.deepStrictEqual(out.json.files, { count: 0, bytes: 0 });
+  assert.deepStrictEqual(events('legacy', FILE_ACTIONS), []);
+  assert.strictEqual(fs.readFileSync(stray, 'utf8'), 'synthetic stray', 'a stray legacy.files directory is never touched');
+  assert.strictEqual(fs.existsSync(legacyFile), false);
+});
+
+test('purge: structural - the removal lives inside purgePartition and is not reachable from a timer; route and CLI add no second remover', () => {
+  const root = path.join(__dirname, '..');
+  const strip = (src) => src.replace(/^\s*\/\/.*$/gm, '');
+  const lifecycleSrc = strip(fs.readFileSync(path.join(root, 'db', 'auditLifecycle.js'), 'utf8'));
+  assert.match(lifecycleSrc, /removeDealFiles\(partitionId,[^)]*trigger: 'audit-purge'/s);
+  assert.match(lifecycleSrc, /removeDealFiles\(partitionId,[^)]*trigger: 'rerun-finish'/s);
+  const serverSrc = strip(fs.readFileSync(path.join(root, 'server.js'), 'utf8'));
+  assert.strictEqual((serverSrc.match(/\bremoveDealFiles\(/g) || []).length, 1, 'server.js removes deal files only in the deal delete route');
+  const cliSrc = strip(fs.readFileSync(CLI_PATH, 'utf8'));
+  assert.ok(!/removeDealFiles/.test(cliSrc), 'the CLI never removes files itself - purgePartition does');
+});
