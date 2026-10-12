@@ -685,3 +685,231 @@ test('media-upload-safety (P14 structural): the POST handler calls checkMediaUpl
   assert.ok(handler.indexOf('fileLane(') > -1 && handler.indexOf('fileLane(') < handler.indexOf('checkMediaUpload('), 'the lane is resolved first');
   assert.ok(handler.indexOf('DEAL_REQUIRED_BODY') < handler.indexOf('checkMediaUpload('), 'and refused before the payload is judged');
 });
+
+// ----------------------------- Task 3: deletes (record, then file), Windows, clean-up ---
+const { spawn } = require('child_process');
+const dealFilesStore = require('../db/dealFiles.js');
+const BUSY_BODY = { error: 'Server is busy. Please try again.' };
+
+const LOCK_HOLDER_SCRIPT = `
+  const dbFiles = require(${JSON.stringify(path.join(REPO, 'db', 'dbFiles.js'))});
+  const conn = dbFiles.openDbFile(process.argv[1], dbFiles.DEAL_SCHEMA_PATH);
+  conn.exec('BEGIN IMMEDIATE');
+  console.log('READY');
+  setTimeout(() => { conn.exec('COMMIT'); conn.close(); }, parseInt(process.argv[2], 10));
+`;
+
+/** Run `fn` while a SECOND OS process holds BEGIN IMMEDIATE on `dbPath` (released as soon as `fn` settles). */
+async function withDbLock(dbPath, fn) {
+  const child = spawn(process.execPath, ['-e', LOCK_HOLDER_SCRIPT, '--', dbPath, '60000'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  await new Promise((resolve, reject) => {
+    let buf = '';
+    const timer = setTimeout(() => reject(new Error('lock holder never reported READY')), 10000);
+    child.stdout.on('data', (c) => { buf += c; if (buf.includes('READY')) { clearTimeout(timer); resolve(); } });
+    child.once('error', reject);
+  });
+  try { return await fn(); } finally { child.kill('SIGKILL'); await exited; }
+}
+
+/** Insert a media record straight into a database file (a record only an attacker or a legacy import could carry). */
+function plantMedia(dbPath, rec) {
+  const conn = store.getOrOpenConnection(dbPath, dbFiles.DEAL_SCHEMA_PATH);
+  const seq = conn.prepare('SELECT COALESCE(MAX(seq), -1) + 1 AS n FROM media').get().n;
+  conn.prepare('INSERT INTO media (id, project_id, seq, data) VALUES (?, NULL, ?, ?)').run(rec.id, seq, JSON.stringify(rec));
+}
+const plantedRecord = (id, url) => ({ id, fileName: 'x', kind: 'application/octet-stream', url, timestamp: new Date().toISOString() });
+const mediaIds = async (s, token) => (await s.request('/api/media', { token })).body.map((m) => m.id);
+const del = (s, token, id) => s.request(`/api/media/${id}`, { method: 'DELETE', token });
+
+test('media-upload-safety (P14 delete, deal lane): the record is removed, then the minted file; a record whose file is already gone still deletes', async () => {
+  const s = await devServer();
+  const up = await mediaPost(s, 'adminA', { fileName: 'del.png', fileData: dataUrl('image/png', PNG) });
+  assert.strictEqual(up.status, 200, up.text);
+  const m = up.body.media;
+  const file = path.join(dealMediaDir(s, 'A'), path.basename(m.url));
+  assert.ok(fs.existsSync(file));
+  assert.strictEqual((await s.request(m.url, { token: 'adminA' })).status, 200);
+
+  const r = await del(s, 'adminA', m.id);
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual(r.body, { success: true, message: 'Media deleted.' });
+  assert.strictEqual(fs.existsSync(file), false, 'the file is gone');
+  assert.ok(!(await mediaIds(s, 'adminA')).includes(m.id), 'the record is gone');
+  assert.strictEqual((await s.request(m.url, { token: 'adminA' })).status, 404, 'the gated route no longer serves it');
+
+  const up2 = await mediaPost(s, 'adminA', { fileName: 'gone.png', fileData: dataUrl('image/png', PNG) });
+  assert.strictEqual(up2.status, 200, up2.text);
+  fs.rmSync(path.join(dealMediaDir(s, 'A'), path.basename(up2.body.media.url)));
+  const r2 = await del(s, 'adminA', up2.body.media.id);
+  assert.strictEqual(r2.status, 200);
+  assert.ok(!(await mediaIds(s, 'adminA')).includes(up2.body.media.id));
+});
+
+test('media-upload-safety (P14 delete, deal lane): a record whose url is not a minted /api/files/media name drops the record and unlinks nothing', async () => {
+  const s = await devServer();
+  const canary = path.join(dealMediaDir(s, 'A'), 'canary-do-not-delete.png');
+  fs.mkdirSync(dealMediaDir(s, 'A'), { recursive: true });
+  fs.writeFileSync(canary, PNG);
+  const outside = path.join(s.root, 'deals', 'outside-canary.png');
+  fs.writeFileSync(outside, PNG);
+  const dbA = path.join(s.dealsDir, `${s.dealIds.A}.db`);
+  const urls = [
+    '/api/files/media/canary-do-not-delete.png', '/api/files/media/../outside-canary.png', '/api/files/media/..%2foutside-canary.png',
+    '/uploads/canary-do-not-delete.png', '/api/files/slides/slidefile_x.html', '/api/files/media/', '/api/files/media/media_a.png.',
+  ];
+  const ids = urls.map((u, i) => `media_planted${i}`);
+  urls.forEach((u, i) => plantMedia(dbA, plantedRecord(ids[i], u)));
+  const before = await mediaIds(s, 'adminA');
+  for (const id of ids) assert.ok(before.includes(id), `${id} planted (positive control)`);
+  for (const id of ids) assert.strictEqual((await del(s, 'adminA', id)).status, 200, id);
+  const after = await mediaIds(s, 'adminA');
+  for (const id of ids) assert.ok(!after.includes(id), `${id}: the record is dropped`);
+  assert.ok(fs.existsSync(canary), 'a non-minted name in the kind directory is never unlinked');
+  assert.ok(fs.existsSync(outside), 'nothing outside the kind directory is unlinked');
+});
+
+test('media-upload-safety (P14 delete, demo lane): the demo lane unlinks only what resolveMediaFile names inside its own directory; traversal and the slides subtree drop the record only', async () => {
+  const s = await devServer();
+  const lane = devLaneDir(s.root);
+  const up = await mediaPost(s, 'admin', { fileName: 'demo-del.png', fileData: dataUrl('image/png', PNG) });
+  assert.strictEqual(up.status, 200, up.text);
+  const file = path.join(lane, path.basename(up.body.media.url));
+  assert.ok(fs.existsSync(file));
+  const r = await del(s, 'admin', up.body.media.id);
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual(r.body, { success: true, message: 'Media deleted.' });
+  assert.strictEqual(fs.existsSync(file), false, 'the demo-lane file is gone');
+  assert.ok(!(await mediaIds(s, 'admin')).includes(up.body.media.id), 'and its record');
+
+  const canary = path.join(s.root, 'lane', 'canary.png');
+  const inSlides = path.join(lane, 'slides', 'x.png');
+  fs.mkdirSync(path.dirname(inSlides), { recursive: true });
+  fs.writeFileSync(canary, PNG);
+  fs.writeFileSync(inSlides, PNG);
+  const demoDb = path.join(s.root, 'demo.db');
+  const planted = [['media_demo_trav', '/uploads/../canary.png'], ['media_demo_slides', '/uploads/slides/x.png'], ['media_demo_dots', '/uploads/..%2fcanary.png']];
+  for (const [id, url] of planted) plantMedia(demoDb, plantedRecord(id, url));
+  const before = await mediaIds(s, 'admin');
+  for (const [id] of planted) assert.ok(before.includes(id), `${id} planted (positive control)`);
+  for (const [id] of planted) assert.strictEqual((await del(s, 'admin', id)).status, 200, id);
+  const after = await mediaIds(s, 'admin');
+  for (const [id] of planted) assert.ok(!after.includes(id), `${id}: record dropped`);
+  assert.ok(Buffer.compare(fs.readFileSync(canary), PNG) === 0, 'the file one level above the lane survives');
+  assert.ok(Buffer.compare(fs.readFileSync(inSlides), PNG) === 0, 'the slides subtree survives');
+});
+
+test('media-upload-safety (P14 delete order): a record write that fails (second process holds the write lock) answers 503 and the file is still there, in both lanes', async () => {
+  const s = await devServer();
+  const demoUp = await mediaPost(s, 'admin', { fileName: 'order-demo.png', fileData: dataUrl('image/png', PNG) });
+  const dealUp = await mediaPost(s, 'adminA', { fileName: 'order-deal.png', fileData: dataUrl('image/png', PNG) });
+  assert.strictEqual(demoUp.status, 200, demoUp.text);
+  assert.strictEqual(dealUp.status, 200, dealUp.text);
+  const demoFile = path.join(devLaneDir(s.root), path.basename(demoUp.body.media.url));
+  const dealFile = path.join(dealMediaDir(s, 'A'), path.basename(dealUp.body.media.url));
+
+  for (const [label, token, up, file, dbPath] of [
+    ['demo', 'admin', demoUp, demoFile, path.join(s.root, 'demo.db')],
+    ['deal', 'adminA', dealUp, dealFile, path.join(s.dealsDir, `${s.dealIds.A}.db`)],
+  ]) {
+    const r = await withDbLock(dbPath, () => del(s, token, up.body.media.id));
+    assert.strictEqual(r.status, 503, `${label}: ${r.text}`);
+    assert.ok(r.headers['retry-after'], `${label}: Retry-After`);
+    assert.deepStrictEqual(r.body, BUSY_BODY, label);
+    assert.ok(fs.existsSync(file), `${label}: the record was not removed, so the file must still exist`);
+    assert.ok((await mediaIds(s, token)).includes(up.body.media.id), `${label}: the record is still listed`);
+    assert.strictEqual((await del(s, token, up.body.media.id)).status, 200, `${label}: the retry succeeds`);
+    assert.strictEqual(fs.existsSync(file), false, `${label}: and now the file is gone`);
+  }
+});
+
+test('media-upload-safety (P14 failed record write): an upload whose record write is contended answers the fixed busy 503 and leaves no file, in both lanes', async () => {
+  const s = await devServer();
+  for (const [label, token, dir, dbPath] of [
+    ['demo', 'admin', devLaneDir(s.root), path.join(s.root, 'demo.db')],
+    ['deal', 'adminA', dealMediaDir(s, 'A'), path.join(s.dealsDir, `${s.dealIds.A}.db`)],
+  ]) {
+    const seed = await mediaPost(s, token, { fileName: `seed-${label}.png`, fileData: dataUrl('image/png', PNG) });
+    assert.strictEqual(seed.status, 200, seed.text);
+    const listing = dirListing(dir);
+    const mediaBefore = await mediaIds(s, token);
+    const r = await withDbLock(dbPath, () => mediaPost(s, token, { fileName: `contended-${label}.png`, fileData: dataUrl('image/png', PNG) }));
+    assert.strictEqual(r.status, 503, `${label}: ${r.text}`);
+    assert.ok(r.headers['retry-after'], `${label}: Retry-After`);
+    assert.deepStrictEqual(r.body, BUSY_BODY, label);
+    assert.deepStrictEqual(dirListing(dir), listing, `${label}: the published file was unlinked — the directory listing is unchanged`);
+    assert.deepStrictEqual(await mediaIds(s, token), mediaBefore, `${label}: no record`);
+  }
+});
+
+// ---- the Windows name matrix (path.win32 simulation; the live row is win32-gated) ---
+// Win32 trims a trailing `.`/space from every component and reads `::$DATA` as the
+// file's default stream, so `x.png.` / `x.png ` / `x.png::$DATA` all NAME `x.png`.
+const win32Trim = (seg) => seg.replace(/::\$DATA$/i, '').replace(/[. ]+$/, '');
+const WIN32_DEVICE_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i;
+
+test('media-upload-safety (P14 windows matrix): every Windows spelling of a stored name is refused by the name rule on its own; every accepted name resolves to exactly itself inside the lane', () => {
+  const win32Root = 'C:\\portal\\public\\uploads';
+  const posixRoot = path.join(os.tmpdir(), 'ma-uploads-root');
+  const spellings = [
+    { s: 'x.png.', aliasOf: 'x.png' },
+    { s: 'x.png ', aliasOf: 'x.png' },
+    { s: 'x.png::$DATA', aliasOf: 'x.png' },
+    { s: 'X~1.PNG', shortName: true },
+    { s: '..\\x.png', escapes: true },
+    { s: 'a\\b.png', escapes: true },
+    { s: 'NUL', device: true },
+    { s: 'CON', device: true },
+  ];
+  for (const sp of spellings) {
+    // 1. under Win32 the spelling is DANGEROUS: another path, an escape, a short name or a device
+    const joined = path.win32.join(win32Root, sp.s);
+    const last = joined.split('\\').pop();
+    if (sp.aliasOf) assert.strictEqual(win32Trim(sp.s), sp.aliasOf, `${JSON.stringify(sp.s)} names ${sp.aliasOf} under Win32`);
+    if (sp.escapes) assert.notStrictEqual(path.win32.dirname(joined), win32Root, `${JSON.stringify(sp.s)} leaves the lane directory`);
+    if (sp.shortName) assert.ok(/~\d/.test(last), `${JSON.stringify(sp.s)} is an 8.3 short name`);
+    if (sp.device) assert.ok(WIN32_DEVICE_RE.test(sp.s), `${JSON.stringify(sp.s)} is a reserved device name`);
+    // 2. the name rule refuses it ON ITS OWN (media-library lane) ...
+    assert.strictEqual(slideUpload.resolveMediaFile('/uploads/' + sp.s, posixRoot), null, `${JSON.stringify(sp.s)}: refused by the stored-name rule`);
+  }
+  // ... and the deal lane's minted-name regex refuses the same spellings in a URL.
+  for (const tail of ['media_a.png.', 'media_a.png::$DATA', 'MEDIA_A~1.PNG', '..\\media_a.png', 'media_a.png ', 'NUL', 'media_a.PNG']) {
+    assert.strictEqual(dealFilesStore.isFileName('media', tail), false, `/api/files/media/${JSON.stringify(tail)}: not a minted name`);
+  }
+  // A reserved device name with an allowlisted extension is refused too (NUL.png reaches the NUL device under Win32).
+  for (const dev of ['NUL.png', 'con.png', 'COM1.jpg', 'lpt9.pdf', 'Aux.webp']) {
+    assert.strictEqual(slideUpload.resolveMediaFile('/uploads/' + dev, posixRoot), null, `${dev}: a device name`);
+  }
+  // Every name the lanes mint is accepted and is exactly itself under Win32.
+  for (const name of ['1760000000000_logo.png', 'media_a1.png', '1760000000000_con.png', '1760000000000_a.b.c.jpeg']) {
+    assert.strictEqual(path.win32.dirname(path.win32.join(win32Root, name)), win32Root, `${name}: directly inside the lane`);
+    assert.strictEqual(win32Trim(name), name, `${name}: Win32 trimming leaves it unchanged`);
+    if (!name.startsWith('media_')) assert.strictEqual(slideUpload.resolveMediaFile('/uploads/' + name, posixRoot), path.join(path.resolve(posixRoot), name), `${name}: accepted`);
+  }
+  assert.strictEqual(dealFilesStore.isFileName('media', 'media_a1.png'), true);
+  // The shipped accept/refuse list of unit (e) is unchanged.
+  assert.strictEqual(slideUpload.resolveMediaFile('/uploads/1760000000000_logo.png', posixRoot), path.join(path.resolve(posixRoot), '1760000000000_logo.png'));
+  for (const bad of ['/uploads/slides/x.html', '/uploads/../server.js', '/uploads/a/b.png', '/uploads/.hidden.png', '/uploads/x.png:stream', '/uploads/PROGRA~1.png']) {
+    assert.strictEqual(slideUpload.resolveMediaFile(bad, posixRoot), null, bad);
+  }
+});
+
+test('media-upload-safety (P14 windows live): on a Windows host planted records carrying the alias spellings drop their record and unlink nothing',
+  { skip: process.platform !== 'win32' ? 'Windows-only: proves Win32 path resolution itself (the platform-independent proof is the matrix row above)' : false },
+  async () => {
+    const s = await devServer();
+    const lane = devLaneDir(s.root);
+    fs.mkdirSync(lane, { recursive: true });
+    const real = path.join(lane, '1760000000000_x.png');
+    fs.writeFileSync(real, PNG);
+    const spellings = ['1760000000000_x.png.', '1760000000000_x.png ', '1760000000000_x.png::$DATA', '176000~1.PNG', 'NUL.png', 'CON'];
+    const demoDb = path.join(s.root, 'demo.db');
+    spellings.forEach((sp, i) => plantMedia(demoDb, plantedRecord(`media_win${i}`, `/uploads/${sp}`)));
+    for (let i = 0; i < spellings.length; i += 1) {
+      const r = await del(s, 'admin', `media_win${i}`);
+      assert.strictEqual(r.status, 200, spellings[i]);
+    }
+    const after = await mediaIds(s, 'admin');
+    for (let i = 0; i < spellings.length; i += 1) assert.ok(!after.includes(`media_win${i}`));
+    assert.ok(Buffer.compare(fs.readFileSync(real), PNG) === 0, 'the real file is byte-identical');
+  });
