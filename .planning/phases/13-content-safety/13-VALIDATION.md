@@ -1,7 +1,7 @@
 ---
 phase: 13
 slug: content-safety
-status: signed-off-with-gaps
+status: signed-off-with-open-items   # 2026-10-12: G-1, G-2, G-3 CLOSED after 13-14 (see "Gap closure"); G-4 (evidence size cap) and W-2 (frame-ancestors) remain for the user
 nyquist_compliant: true
 tree: "d25bcfc (v3.0.0-rc.1 + 1 docs commit) - the final Phase 13 tree"
 host: "macOS arm64, 18 CPUs, Node v22.23.3, Playwright 1.63.0 + Chromium 1243, axe-core 4.13.0 (read-only installs of another project; a different machine from the earlier 13-12 / 13-13 logs)"
@@ -340,3 +340,21 @@ Gaps G-1 .. G-4 above are open items as well; the list below is what remains bes
     DOMParser emit one `base-uri` report per policy although the element is dropped (13-12 finding 3);
     `cards.items` given as an i18n object renders `[object Object]` (editor always sends a string, 13-12 finding 4);
     oversized request bodies answer 500 rather than 413 (13-04 observation - Phase 14 body limits).
+
+## Gap closure (2026-10-12, after plan 13-14)
+
+Plan 13-14 was evidence-only and frozen, so it recorded G-1..G-3 as measured gaps. They were closed afterwards by three
+gap-closure quick tasks, each with its own SUMMARY and evidence. No budget or threshold was changed.
+
+| Gap | Root cause | Closed by | Evidence |
+|-----|-----------|-----------|----------|
+| **G-1** logout leaves `ma.legacyCleanup.v1` in localStorage (acceptance 5 / SAFE-07, 4 checks) | CR3-03 loads `client-storage.js` on the login page; the PRD-sanctioned once-per-browser legacy-cleanup marker is written on the page logout lands on. Harness asserted language-key-only. | `13-QUICK-runner-drift` (`9bd13f5`): scenarios allow exactly that key with value `'1'`; any other key or value still fails (negative control run). **Needs user confirmation (W-3)**: PRD ~line 78 sanctions the flag, ~line 106 says "language keys". | `evidence/gap-closure-cr3-drift/`; full re-run `evidence/rerun-after-drift-fix/p13-enforce.log` **890 PASS / 0 FAIL** |
+| **G-2** demo-open lane 403 on `/api/admin/csp-violations` (4 scenarios) | Runner sent admin cookie AND `X-Admin-Token`; CR3-02 correctly makes the session win. Harness depended on the closed behaviour. | `13-QUICK-runner-drift` (`fb9ec7a`): token without cookie in demo-open (as the runner header already documented). | same as G-1; report-only `p13-report-only.log` **890 / 0** (overlapped later merges, see README there) |
+| **G-3** non-admin `/admin.html` raises `GET /api/admin/egress 403` (acceptance 6; Phase 10 runner 6 FAIL) | **Product defect** (13-08): `loadEgressPanel()` fetched unconditionally. | `13-QUICK-egress-panel-403` (RED `e8e47f6`, GREEN `0d40675`): request only for a verified admin via the single `maAccessReady` handshake; no second `/api/auth/me`. | `evidence/gap-closure-g3-egress-panel/`: `authzRoleMatrix@real` 230/0, `demoShowcaseUnchanged@dev` 135/0, `egress@real` 40/0 |
+| **G-4** evidence directory 1,668 KB vs the plan's 1,500 KB cap | Pre-existing 1,280 KB plus this plan's logs; the plan forbids deleting. | **OPEN** — not product-affecting. Needs a user decision (raise the cap or compress/prune old per-scenario JPEGs). | `du -sk` |
+
+**Not re-run as a single full pass:** the Phase 10 runner was re-proven for the two failing scenarios only (above), not as
+a complete 689-check run on the final tree. The 13-14 `phase10-walk.log` (689 PASS / 6 FAIL) is unchanged history.
+
+**Still needs the user:** (1) W-2 / PD-8 `frame-ancestors 'self'` vs the PRD's literal `'none'`; (2) W-3 marker-key reading
+above; (3) G-4 size cap; (4) SC-10 in 13-SECURITY.md (v2.1.0 is still the public "Latest" and contains F-1/CR3-02).
