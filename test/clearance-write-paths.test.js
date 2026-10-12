@@ -78,6 +78,49 @@ function delReq(base, urlPath, token) {
 }
 function vOf(rec) { return Number.isSafeInteger(rec && rec.version) && rec.version >= 0 ? rec.version : 0; }
 
+// D-14-08 (c) / B-2: lane-switch fixture helpers (see seedFixture).
+function sha256OfFile(p) {
+  try { return require('crypto').createHash('sha256').update(fs.readFileSync(p)).digest('hex'); } catch (e) { return null; }
+}
+function dealDbFingerprint(dealId) {
+  const p = dbFiles.dealDbPath(dealId);
+  return { db: sha256OfFile(p), wal: sha256OfFile(`${p}-wal`) };
+}
+/** The old HTTP write is a `demo-only` 403 for a deal-bound admin, deal file untouched. */
+async function assertDemoModeWriteRefused(base, adminToken, dealId) {
+  // A first request on a freshly created deal merely opens its connection (which
+  // creates an empty -wal sidecar); warm that with a read so the fingerprint
+  // below measures only what the refused write does.
+  const warm = await getJSON(base, '/api/settings', adminToken);
+  assert.strictEqual(warm.status, 200, 'fixture: the deal-bound admin can read settings (connection warm-up)');
+  await warm.text();
+  const before = dealDbFingerprint(dealId);
+  const res = await postJSON(base, '/api/settings', adminToken, { demoMode: false });
+  assert.strictEqual(res.status, 403, 'fixture: POST /api/settings { demoMode: false } by a deal-bound admin is refused');
+  assert.deepStrictEqual(
+    await res.json(),
+    { error: 'This showcase-only feature is unavailable inside a real deal.' },
+    'fixture: the refusal is the exact demo-only body'
+  );
+  assert.deepStrictEqual(dealDbFingerprint(dealId), before, 'fixture: the refused write left the deal database (+ -wal) byte-identical');
+}
+/** What the old handler wrote: settings.demoMode = false (+ customSettings when absent), via the store API. */
+function switchDealToCustomLanes(dealId) {
+  const dbPath = dbFiles.dealDbPath(dealId);
+  const conn = store.getOrOpenConnection(dbPath, dbFiles.DEAL_SCHEMA_PATH);
+  store.runWithDb({
+    conn, kind: 'deal', dealId, dbPath,
+    actor: { username: 'admin', role: 'admin', sessionId: 'sess_fixture_admin' },
+    request: { method: 'TEST', path: '/api/settings', ip: null },
+  }, () => {
+    const db = store.readDb();
+    db.settings = db.settings || {};
+    db.settings.demoMode = false;
+    if (!db.customSettings) db.customSettings = { demoMode: false };
+    store.writeDb(db);
+  });
+}
+
 // admin + karen (hrbp/IL) + pmo_hr (granted ONLY 'hr') + pmo_legal (granted
 // ONLY 'legal') + pmo_none (a deal member with NO clearance grant at all — the
 // R1-02 attacker).
@@ -110,8 +153,13 @@ async function seedFixture(base, id, opts) {
   const legalToken = newSession('pmo_legal', 'pmo'); bindDeal(legalToken, deal.id);
   const noneToken = newSession('pmo_none', 'pmo'); bindDeal(noneToken, deal.id);
   if (opts && opts.custom) {
-    const modeRes = await postJSON(base, '/api/settings', adminToken, { demoMode: false });
-    assert.strictEqual(modeRes.status, 200, 'fixture: admin switches the deal to the custom lane');
+    // D-14-08 (c) / B-2 (plan 14-07): the HTTP lane switch is refused inside a
+    // real deal (it flipped the deal onto empty custom lanes, R3 F-3). Prove the
+    // refusal once, with the deal's database file byte-identical, then put the
+    // deal on the custom lanes through the store API - exactly the state the old
+    // handler produced - so every assertion below keeps running on those lanes.
+    await assertDemoModeWriteRefused(base, adminToken, deal.id);
+    switchDealToCustomLanes(deal.id);
   }
 
   const findingRes = await postJSON(base, '/api/dd/findings', adminToken, {

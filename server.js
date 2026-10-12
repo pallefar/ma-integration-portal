@@ -1012,6 +1012,17 @@ const DEMO_ONLY_PREFIXES = [
   { prefix: '/api/employees/award-merit', exact: true, methods: ['POST'] },
   { prefix: '/api/employees/complete-lesson', exact: true, methods: ['POST'] },
   { prefix: '/api/employees/uncomplete-lesson', exact: true, methods: ['POST'] },
+  // [security] SAFE-08 / D-14-08 (c) (plan 14-07): the custom-lane switches.
+  // Each one wipes or re-points the custom lanes / fabricates a database
+  // configuration, so inside a real deal (any non-demo resolution) they are
+  // refused here, before a handler can touch the deal. The demo store keeps them.
+  //   new-ma        - resets every custom* collection
+  //   migrate-db    - rewrites databaseConfig + dumps a SQL roster schema
+  //   /api/projects - POST create / POST :id/activate / DELETE :id all flip
+  //                   settings.demoMode and swap the CMS (boundary-safe prefix)
+  { prefix: '/api/settings/new-ma', exact: true, methods: ['POST'] },
+  { prefix: '/api/admin/migrate-db', exact: true, methods: ['POST'] },
+  { prefix: '/api/projects', methods: ['POST', 'DELETE'] },
 ];
 function isDemoOnlyPath(fullPath, method) {
   return DEMO_ONLY_PREFIXES.some(r => {
@@ -1071,6 +1082,11 @@ const gatePolicy = {
 //                     of the old URL out of the denial audit.
 const UNMOUNTED_API_ROUTES = [
   { path: '/api/rag/upload', realOnly: true },
+  // D-14-08 (b): a real deal has no reset and no database-configuration
+  // fabrication at all (dev/demo keep both; inside a dev deal they are refused
+  // demo-only by DEMO_ONLY_PREFIXES).
+  { path: '/api/settings/new-ma', realOnly: true },
+  { path: '/api/admin/migrate-db', realOnly: true },
   { path: '/api/admin/download-zip', realOnly: false },
 ];
 app.use((req, res, next) => {
@@ -3084,6 +3100,13 @@ app.post('/api/settings', (req, res) => {
   // keeps working — the guard applies only to a resolved identity.
   if (req.portalUser && !isAdminRequest(req)) {
     return res.status(403).json({ error: 'Your role cannot perform this action.' });
+  }
+  // [security] SAFE-08 / D-14-08 (c): `demoMode` is the custom-lane switch. Inside
+  // a real deal it would flip the deal onto empty custom lanes (R3 F-3), so it is
+  // refused demo-only BEFORE any read or write - same body and denial row as the
+  // gate's DEMO_ONLY_PREFIXES rows. Every other settings key is unaffected.
+  if (req.body.demoMode !== undefined && req.isDemo !== true) {
+    return denyAt(req, res, 403, 'demo-only', { error: 'This showcase-only feature is unavailable inside a real deal.' });
   }
   const db = readDb();
   db.settings = db.settings || {};
