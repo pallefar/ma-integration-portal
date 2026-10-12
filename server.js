@@ -301,6 +301,20 @@ if (dbFiles.IS_REAL_MODE) {
 // resolved before this point), rate-bounded by the same auditor as the gate.
 app.use(lockdownMiddleware(credentialLockdown, (req, status) => recordDenial(req, status, 'credential-lockdown')));
 
+// [security] SAFE-04 / D-14-06 (plan 14-05): the ONE static guard. In real-deal
+// mode `/sent_emails` and `/uploads` do not exist — every spelling AND every file
+// that resolves into those trees (symlink, case, Windows folding) is a fixed 404,
+// answered here, before the body parsers, '/', the slides mount, the terminal
+// `.html` middleware, the asset stamper and the public express.static. Dev and
+// demo have no rule (zero fs calls). Rule table + the Phase 15 seam:
+// lib/staticGuard.js.
+const { createStaticGuard, rulesForMode: staticGuardRulesForMode } = require('./lib/staticGuard');
+const staticGuard = createStaticGuard({
+  publicDir: path.join(__dirname, 'public'),
+  rules: staticGuardRulesForMode(dbFiles.IS_REAL_MODE),
+});
+app.use(staticGuard.middleware);
+
 // [security] SAFE-07 / D-13-06 (a) / T-13-30 (R1-14): no /api response is ever
 // stored by a browser — not in the HTTP cache and not in the back/forward
 // cache. An MNPI page must not be restorable on a shared workstation after
@@ -468,44 +482,51 @@ function htmlRequestVerdict(rawPath) {
 // percent-encoded, dot segments, duplicate slashes) is answered 404 by the guard
 // below, and the Windows-only spellings by the first middleware of this file.
 const slideUpload = require('./lib/slideUpload');
-slideUpload.migrateLegacySlidesAtBoot();
+// [security] SAFE-04 / D-14-01 / D-14-06 / T-14-54 (plan 14-05): real-deal mode never
+// reads, moves or serves anything under public/ — the legacy slide move does not
+// run and the /uploads/slides mount below is not registered. Real-mode slides
+// live in the deal store and are read only through /api/files (the static guard
+// above answers the legacy prefix 404).
+if (!dbFiles.IS_REAL_MODE) slideUpload.migrateLegacySlidesAtBoot();
 slideUpload.sweepStaleTmp(); // WR-A02: upload temps a crash left behind (> 1 h old)
 const SLIDE_URL_PREFIX_RE = /^\/uploads\/slides(?:\/|$)/i;
 const SLIDE_MOUNT_PREFIX_RE = /^\/uploads\/slides(?:\/|$)/;
 const slideNotFound = (req, res) => res.status(404).type('text/plain').send('Not found');
-app.use((req, res, next) => {
-  if (SLIDE_MOUNT_PREFIX_RE.test(req.path)) return next();
-  let decoded;
-  try { decoded = decodeURIComponent(req.path); } catch (e) { return next(); }
-  if (SLIDE_URL_PREFIX_RE.test(req.path) || SLIDE_URL_PREFIX_RE.test(decoded) ||
-      SLIDE_URL_PREFIX_RE.test(path.posix.normalize(decoded))) return slideNotFound(req, res);
-  return next();
-});
-app.use('/uploads/slides', (req, res, next) => {
-  // CR-A01 (c): only a strict, single-segment, allowlisted file name (the shape
-  // the upload route generates) with an allowlisted extension is ever served from
-  // this prefix; everything else (backslash, `:` streams, `~` short names, any
-  // `%` escape, trailing dot/space, sub-paths) is the fixed 404.
-  if (!slideUpload.mountFileName(req.path)) return slideNotFound(req, res);
-  return next();
-});
-app.use('/uploads/slides', express.static(slideUpload.slidesDir(), {
-  dotfiles: 'deny',
-  index: false,
-  redirect: false,
-  setHeaders: (res, filePath) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, no-cache');
-    // Later report-only CSP phases must not need to know about slides.
-    res.removeHeader('Content-Security-Policy-Report-Only');
-    // PD-17: a PDF cannot render in a sandboxed document; it keeps the app CSP
-    // + nosniff + the magic-byte check done at upload.
-    if (slideUpload.sandboxedExt(path.extname(filePath))) {
-      res.setHeader('Content-Security-Policy', slideUpload.SLIDE_SANDBOX_CSP);
+if (!dbFiles.IS_REAL_MODE) {
+  app.use((req, res, next) => {
+    if (SLIDE_MOUNT_PREFIX_RE.test(req.path)) return next();
+    let decoded;
+    try { decoded = decodeURIComponent(req.path); } catch (e) { return next(); }
+    if (SLIDE_URL_PREFIX_RE.test(req.path) || SLIDE_URL_PREFIX_RE.test(decoded) ||
+        SLIDE_URL_PREFIX_RE.test(path.posix.normalize(decoded))) return slideNotFound(req, res);
+    return next();
+  });
+  app.use('/uploads/slides', (req, res, next) => {
+    // CR-A01 (c): only a strict, single-segment, allowlisted file name (the shape
+    // the upload route generates) with an allowlisted extension is ever served from
+    // this prefix; everything else (backslash, `:` streams, `~` short names, any
+    // `%` escape, trailing dot/space, sub-paths) is the fixed 404.
+    if (!slideUpload.mountFileName(req.path)) return slideNotFound(req, res);
+    return next();
+  });
+  app.use('/uploads/slides', express.static(slideUpload.slidesDir(), {
+    dotfiles: 'deny',
+    index: false,
+    redirect: false,
+    setHeaders: (res, filePath) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-cache');
+      // Later report-only CSP phases must not need to know about slides.
+      res.removeHeader('Content-Security-Policy-Report-Only');
+      // PD-17: a PDF cannot render in a sandboxed document; it keeps the app CSP
+      // + nosniff + the magic-byte check done at upload.
+      if (slideUpload.sandboxedExt(path.extname(filePath))) {
+        res.setHeader('Content-Security-Policy', slideUpload.SLIDE_SANDBOX_CSP);
+      }
     }
-  }
-}));
-app.use('/uploads/slides', slideNotFound);
+  }));
+  app.use('/uploads/slides', slideNotFound);
+}
 
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
