@@ -39,6 +39,17 @@ const { SLIDE_SANDBOX_CSP, MEDIA_REFUSALS } = require(path.join(S.REPO_ROOT, 'li
 
 const DB = () => require(path.join(S.REPO_ROOT, 'node_modules', 'better-sqlite3'));
 
+// Post-sign-out localStorage contract (PRD acceptance 5 + the ONE sanctioned guarded legacy
+// clean-up, PRD "runs once per browser, flag in localStorage"): the login page the sign-out lands
+// on loads public/js/client-storage.js, whose once-per-browser clean-up writes the data-free marker
+// below with the value '1'. Exactly that key, exactly that value, is allowed next to the language
+// key; any other key (or the marker with another value) is still a leak. Mirrors caching.js.
+const LEGACY_MARKER = 'ma.legacyCleanup.v1';
+function languageOnlyStorage(keys, marker) {
+  return keys.every((k) => k === 'employeeLanguage' || k === LEGACY_MARKER)
+    && (keys.indexOf(LEGACY_MARKER) === -1 || marker === '1');
+}
+
 function listing(dir) {
   try { return fs.readdirSync(dir).sort(); } catch (e) { return null; }
 }
@@ -271,6 +282,7 @@ async function sessionEnd(ctx) {
   });
   const snapshot = () => page.evaluate(async () => ({
     local: Object.keys(localStorage).sort(), lang: localStorage.getItem('employeeLanguage'),
+    marker: localStorage.getItem('ma.legacyCleanup.v1'),
     session: sessionStorage.length, caches: await caches.keys(), path: location.pathname,
   }));
   await seed();
@@ -321,7 +333,7 @@ async function sessionEnd(ctx) {
   ctx.check('ending the CURRENT session lands on /login.html', s2.path === '/login.html', s2.path);
   ctx.check('ending the CURRENT session: the DELETE answered 200 with Clear-Site-Data: "cache", "storage"',
     d2.length === 1 && d2[0].status === 200 && d2[0].csd === '"cache", "storage"', d2);
-  ctx.check('ending the CURRENT session: localStorage holds only the language key, value kept', s2.local.every((k) => k === 'employeeLanguage') && s2.lang === 'de', { local: s2.local, lang: s2.lang });
+  ctx.check('ending the CURRENT session: localStorage holds only the language key (value kept) and the legacy-cleanup marker (value "1")', languageOnlyStorage(s2.local, s2.marker) && s2.lang === 'de', { local: s2.local, lang: s2.lang, marker: s2.marker });
   ctx.check('ending the CURRENT session: sessionStorage is empty', s2.session === 0, s2.session);
   ctx.check('ending the CURRENT session: Cache Storage is empty', s2.caches.length === 0, s2.caches);
   ctx.check('the ended session is revoked server-side; the other device keeps its own session', !(await alive(mine)) && (await alive(other2)), null);
@@ -553,6 +565,8 @@ async function mediaUpload(ctx) {
 
 module.exports = {
   urlFields, sessionEnd, overviewRelay, slideSpellings, mediaUpload,
+  // `__`-prefixed keys are not scenarios (the runner skips them); exported for the negative control.
+  __languageOnlyStorage: languageOnlyStorage,
   __lanes: {
     urlFields: ['real', 'dev'],
     sessionEnd: ['real', 'dev'],

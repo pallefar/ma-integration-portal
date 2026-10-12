@@ -580,10 +580,13 @@ async function runLane(lane, scenarioNames, registry, args, outDir, browser, can
       return all;
     };
 
-    // GET /api/admin/csp-violations with an admin session (none needed in demo-open).
+    // GET /api/admin/csp-violations. real/dev: with the admin session cookie. demo-open: with the
+    // generated X-Admin-Token and NO cookie - a resolved session identity deliberately wins over
+    // the break-glass header (CR3-02), so sending both makes the cookie decide and the route 403s.
     const endpointViolations = async () => {
-      const cookie = await adminCookie();
-      const token = env.ADMIN_TOKEN && lane === 'demo-open' ? { 'X-Admin-Token': env.ADMIN_TOKEN } : undefined;
+      const useToken = !!env.ADMIN_TOKEN && lane === 'demo-open';
+      const cookie = useToken ? null : await adminCookie();
+      const token = useToken ? { 'X-Admin-Token': env.ADMIN_TOKEN } : undefined;
       const r = await api(cookie, 'GET', '/api/admin/csp-violations', undefined, token);
       if (r.status !== 200 || !r.json) throw new Error('csp-violations answered ' + r.status);
       return r.json;
