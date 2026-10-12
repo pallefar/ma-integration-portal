@@ -29,6 +29,9 @@ const fs = require('fs');
 const crypto = require('crypto');
 const dbFiles = require('./dbFiles');
 const auditChain = require('./auditChain');
+// SAFE-04 / D-14-05: the purge also removes the deal's file store. The recorder
+// stays injected (deps.recordEvent) - this module still never requires auditHook.
+const dealFiles = require('./dealFiles');
 
 const CHECKPOINT_RETRIES = 3;
 const CHECKPOINT_RETRY_MS = 250;
@@ -560,9 +563,29 @@ async function exportPartition(partitionId, deps) {
  * BEFORE deleting anything, so a crash between the two leaves an event and a
  * file, never a deleted trail with no record.
  *
+ * [security] SAFE-04 / D-14-05 (Phase 14): the deal's FILES (`<id>.files/`) leave
+ * with its audit trail, and they leave HERE - inside the one function the admin
+ * route and scripts/audit-admin.js both call - so the console and the CLI can
+ * never differ:
+ *   1. `audit-partition-purged` is recorded, then the partition file is deleted
+ *      (unchanged);
+ *   2. only after the partition file is gone, dealFiles.removeDealFiles() records
+ *      `deal-files-removed` {count, bytes, trigger: 'audit-purge'} BEFORE its first
+ *      unlink (counts only, never a file name) and removes the tree. A busy error
+ *      (a Windows handle held elsewhere) propagates: the route answers the central
+ *      503, the CLI its busy message and exit 2. The partition is already gone and
+ *      its purge is recorded, so the rerun is what finishes the job:
+ *   3. RERUN (W-7): a `no-partition` decision where `audit-partition-purged` was
+ *      already recorded runs removeDealFiles() FIRST with trigger 'rerun-finish'.
+ *      Files removed -> the distinct outcome `finished-removal` (the removal event
+ *      is the only row; nothing was refused, so no `audit-partition-purge-refused`).
+ *      Nothing left to remove -> today's refusal, byte for byte, with no deal-files
+ *      event. `legacy` and any id that is not a deal id have no file store (no-op).
+ *
  * @param {string} partitionId
  * @param {object} deps  findEvents, recordEvent, [closeConnection], [now], [env]
- * @returns {{outcome:'purged', sealedSha256, rows, headHash, exportSha256}
+ * @returns {{outcome:'purged', sealedSha256, rows, headHash, exportSha256, files:{count,bytes}}
+ *          |{outcome:'finished-removal', files:{count,bytes}}
  *          |{outcome:'refused', reason, eligibleAt?}|{outcome:'failed', reason:'unlink-failed'}}
  */
 function purgePartition(partitionId, deps) {
@@ -575,6 +598,15 @@ function purgePartition(partitionId, deps) {
     now: deps.now instanceof Date ? deps.now : new Date(),
   });
   if (!decision.allowed) {
+    if (decision.reason === 'no-partition') {
+      const alreadyPurged = deps.findEvents(['audit-partition-purged']);
+      if (alreadyPurged && alreadyPurged.length > 0) {
+        const finished = dealFiles.removeDealFiles(partitionId, { recordEvent: deps.recordEvent, trigger: 'rerun-finish' });
+        if (finished.removed) {
+          return { outcome: 'finished-removal', files: { count: finished.count, bytes: finished.bytes } };
+        }
+      }
+    }
     if (decision.reason === 'modified-after-seal') {
       deps.recordEvent({ action: 'audit-partition-tamper-detected', after: { sealedSha256: sealedEvent.sha256, currentSha256: status.fileSha256 } });
     }
@@ -596,7 +628,10 @@ function purgePartition(partitionId, deps) {
     } catch (recordErr) { /* the generic failure below still surfaces */ }
     return { outcome: 'failed', reason: 'unlink-failed' };
   }
-  return { outcome: 'purged', ...detail };
+  // The partition file is gone; now the deal's files (event first, counts only).
+  const removal = dealFiles.removeDealFiles(partitionId, { recordEvent: deps.recordEvent, trigger: 'audit-purge' });
+  const files = removal.removed ? { count: removal.count, bytes: removal.bytes } : { count: 0, bytes: 0 };
+  return { outcome: 'purged', ...detail, files };
 }
 
 // Fixed, id-free sentences per refusal reason — shared by the admin routes and

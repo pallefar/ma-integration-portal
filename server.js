@@ -2861,9 +2861,16 @@ app.post('/api/admin/deals/:id/audit/purge', (req, res) => {
   if (result.outcome === 'failed') {
     return res.status(500).json({ error: 'The audit trail could not be removed. See the server log.' });
   }
+  // [security] SAFE-04 / D-14-05 (W-7): a rerun that finds the audit trail already
+  // purged but the deal's files still on the host (a removal that failed busy)
+  // finishes the removal. It is its own outcome - not the `no-partition` refusal
+  // above, which is what a rerun with nothing left to do still answers.
+  if (result.outcome === 'finished-removal') {
+    return res.json({ success: true, purged: false, finishedRemoval: true, files: result.files });
+  }
   res.json({
     success: true, purged: true, sealedSha256: result.sealedSha256, rows: result.rows,
-    headHash: result.headHash, exportSha256: result.exportSha256,
+    headHash: result.headHash, exportSha256: result.exportSha256, files: result.files,
   });
 });
 
