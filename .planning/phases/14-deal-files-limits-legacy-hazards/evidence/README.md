@@ -29,11 +29,12 @@ npm run smoke                                                    # smoke.log
 
 | File | What it proves |
 |------|----------------|
-| `perf.log` | `npm run perf -- --assert` attempt 1 on the Phase 14 tree: write + list-reads PASS, load-40 OVER (3/3), pack-isolation one round OVER; `uptime` first and last line |
-| `perf-rerun.log` | the same command again: write + list-reads PASS, load-40 OVER (3/3), pack-isolation PASS |
-| `perf-phase13-head-baseline.log` | the UNMODIFIED Phase 13 head `d25bcfc` (a scratch clone, nothing in this repository touched) on the same host under the same load: load-40 OVER (3/3), everything else PASS - the load-40 failure is the host, not Phase 14 |
-| `perf-load40-cpuprof.txt` | a 30 s `load-40` under `NODE_OPTIONS=--cpu-prof`: the server is CPU-saturated in the Phase 12 store read path; Phase 14 code paths < 0.4 % |
-| `perf-summary.md` | budget x Phase 13 final x this tree x rerun x Phase 13 head, host load, verdict, gap G-1 |
+| `perf.log` | **`npm run perf -- --assert` attempt 3, on a quiet host (load average 3-4): PERF PASS, EXIT=0** - write 12.8 / 5.8 ms, list reads p95 106.8 / 108.6 / 114.7, load-40 p99 96.2 / 88.6 / 87.7, pack worst 9.2 ms + 429; `uptime` first and last line |
+| `perf-attempt1-fail.log` | attempt 1 on the loaded host: write + list-reads PASS, load-40 OVER (3/3), pack-isolation one round OVER |
+| `perf-attempt2-fail.log` | attempt 2 on the loaded host: write + list-reads PASS, load-40 OVER (3/3), pack-isolation PASS |
+| `perf-phase13-head-baseline.log` | the UNMODIFIED Phase 13 head `d25bcfc` (a scratch clone, nothing in this repository touched) on the same loaded host: load-40 OVER (3/3), everything else PASS - the loaded-host failure is the host, not Phase 14 |
+| `perf-load40-cpuprof.txt` | a 30 s `load-40` under `NODE_OPTIONS=--cpu-prof` on the loaded host: the server is CPU-saturated in the Phase 12 store read path; Phase 14 code paths < 0.4 % |
+| `perf-summary.md` | budget x Phase 13 final x attempts x Phase 13 head, host load, verdict, gap G-1 (closed) |
 
 ## Task 2 - Phase 14 browser scenarios + smoke (acceptance 1, 3, 6, 7)
 
@@ -51,4 +52,24 @@ npm run smoke                                                    # smoke.log
 | `14-04/` | `p13-slide-sandbox-real.log`, `p13-slide-sandbox-dev.log` | acceptance 7 (deal-store slide opens in the sandboxed overlay WITH the session; every probe fails), PD-15 |
 | `14-08/` | `p14-admin-console.log`, `p14-admin-console-{real,dev-deal,dev-unbound}-{1440,768,390}.jpg` | acceptance 6 / 7 (admin console at three widths, no pill / custom / migration / Portable card where refused) |
 
-Task 3 files (gate, soak, Phase 9 / 10 / 13 runs) are listed at the end of this file.
+## Task 3 - gate, soak, regression walks and runners (acceptance 7, SC2)
+
+Other phases' walks and runners were started with `--out` pointing at the scratch directory, so nothing was written into
+Phase 9's, 10's or 13's committed evidence directories (`git status --porcelain` of those directories is empty); the stdout
+logs below are the committed record. The scratch directory is `<SCRATCH>/p14-10-regression/` (outside the repository).
+`phase13-xss.js` defaults `--csp-mode` to `enforce` in the code on this tree (the plan says report-only); both modes were
+passed explicitly anyway.
+
+| File | What it proves |
+|------|----------------|
+| `gate.log` | `node scripts/test-gate.js --runs 20 --no-soak`, attempt 3: **GATE PASS runs=20**, 1,876 pass / 0 fail / 5 skipped per run (35-39 s), `data/` byte-identical before and after (sha256; the runner's sidecar rule), `uptime` first and last. Filtered to the verdict lines (the raw TAP is ~23 MB) |
+| `gate-attempt1-fail.log` | attempt 1: runs 1-15 green, run 16 failed `WR-A06: 200 000 nested <b> / <div> ... in < 100 ms` (164.4 ms, bound 100; host load average 63 at that moment) - a wall-clock sanitizer assertion; kept, not reused |
+| `gate-attempt2-fail.log` | attempt 2: runs 1-9 green, run 10 failed `soak harness: a real 2-process smoke run passes every D-15 check` (one of two servers not ready in 15 s) - the known load-sensitive test; kept, not reused |
+| `soak.log` | `npm run soak` as committed (3 processes / 120 s): **PASS**, 10,488 acknowledged, 0 missing, audit 1:1, 0 refused, chain verifies at 11,481 rows; `uptime` first and last |
+| `p13-enforce.log` | `phase13-xss.js --csp-mode enforce`, every scenario, every lane: **894 PASS / 4 FAIL** - the four are gaps G-3 / G-4 of 14-VALIDATION.md (two stale URL-shape assertions of a Phase 13 scenario, and one Phase 13 scenario vs Phase 13's own G-3 fix), 0 CSP violations, 0 canary hits |
+| `p13-report-only.log` | the same with `--csp-mode report-only` (the rollback proof): **894 PASS / 4 FAIL**, the same four checks |
+| `diag-demowalk-demo-open-egress-fix-reverted.log` | DIAGNOSTIC in a scratch clone with only commit `0d40675` (13-QUICK-egress-panel-403) reverted: `demoWalk@demo-open` 56 PASS / 0 FAIL - isolates gap G-4 to that Phase 13 quick fix |
+| `phase9-walk.log` | `phase9-walk.js`: **350 PASS / 0 FAIL**, EXIT=0 |
+| `phase9-walk-demo-open.log` | `phase9-walk.js --demo-open`: **18 PASS / 0 FAIL**, EXIT=0 |
+| `phase10-walk.log` | `phase10-walk.js`, all lanes (incl. `demoShowcaseUnchanged`): **693 PASS / 2 FAIL** - gap G-5 of 14-VALIDATION.md (one Phase 10 assertion enumerates `/api/auth/me` access keys and does not know Phase 14's new `customLane`) |
+| `suite-final.log` | one plain `node --test` on the final tree after every evidence run: 1,881 tests, 1,876 pass, 0 fail, 5 skipped |

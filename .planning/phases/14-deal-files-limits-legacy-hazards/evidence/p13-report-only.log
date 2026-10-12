@@ -1,0 +1,940 @@
+phase13-xss: playwright@1.63.0; csp-mode=report-only; evidence dir <SCRATCH>/p14-10-regression/p13-report-only
+
+=== lane real: caching, ilWalk, egress, urlFields, sessionEnd, overviewRelay, slideSpellings, mediaUpload, slideSandbox, storedXss ===
+[lane:real] PASS - server booted (CSP_MODE=report-only), /api/auth/mode answers :: {"mode":"real","demoOpen":false,"accountsWritable":true}
+[lane:real] PASS - bootstrap-admin created the first admin
+[caching@real] PASS - RAID entry created through the browser (201) for the 409 probe :: {"status":201}
+[caching@real] PASS - first edit with version 0 succeeds (200) :: {"status":200}
+[caching@real] PASS - browser view: GET /api/auth/mode answered 200 with Cache-Control: no-store :: {"status":200,"cacheControl":"no-store"}
+[caching@real] PASS - browser view: GET /api/raid (no session) answered 401 with Cache-Control: no-store :: {"status":401,"cacheControl":"no-store"}
+[caching@real] PASS - browser view: POST /api/raid (employee) answered 403 with Cache-Control: no-store :: {"status":403,"cacheControl":"no-store"}
+[caching@real] PASS - browser view: DELETE /api/raid/:id (unknown) answered 404 with Cache-Control: no-store :: {"status":404,"cacheControl":"no-store"}
+[caching@real] PASS - browser view: POST /api/raid (stale version) answered 409 with Cache-Control: no-store :: {"status":409,"cacheControl":"no-store"}
+[caching@real] PASS - the model-cache probe entry is seeded :: {"keys":["transformers-cache"],"has":true}
+[caching@real] PASS - the seeded transformers-cache entry survived ten consecutive app page loads :: []
+[caching@real] PASS - the logout navigation landed on /login.html :: /login.html
+[caching@real] PASS - after logout: caches.keys() is empty (the model cache is cleared on purpose) :: []
+[caching@real] PASS - after logout: sessionStorage is empty :: 0
+[caching@real] PASS - after logout: localStorage holds only the language key and the legacy-cleanup marker (value "1") :: {"local":["employeeLanguage","ma.legacyCleanup.v1"],"marker":"1"}
+[caching@real] PASS - after logout: the language preference itself survived :: de
+[caching@real] PASS - after logout: no service-worker registration remains :: 0
+[caching@real] PASS - the logout response carried Clear-Site-Data: "cache", "storage" :: "cache", "storage"
+[caching@real] PASS - the session is really revoked (the old cookie now resolves to no user) :: {"status":200,"user":null}
+[caching@real] PASS - the shared IL fixture session is untouched by the sign-out (later scenarios still need it) :: {"status":200}
+[caching@real] PASS - GET /api/admin/csp-violations is empty after the caching walk :: {"count":0,"tuples":[]}
+[caching@real] PASS - no in-page securitypolicyviolation on the logout page :: []
+caching@real statuses=200,401,403,404,409 pageLoads=10 violations=0
+[ilWalk@real] PASS - IL: /dashboard.html (smoke IL page) at 1440
+[ilWalk@real] PASS - IL: /dashboard.html at 390
+[ilWalk@real] PASS - IL: /execution.html (smoke IL page) at 1440
+[ilWalk@real] PASS - IL: /execution.html at 390
+[ilWalk@real] PASS - IL: /due-diligence.html (smoke IL page) at 1440
+[ilWalk@real] PASS - IL: /due-diligence.html at 390
+[ilWalk@real] PASS - IL: /org.html (smoke IL page) at 1440
+[ilWalk@real] PASS - IL: /org.html at 390
+[ilWalk@real] PASS - IL: /admin.html (smoke IL page) at 1440
+[ilWalk@real] PASS - IL: /admin.html at 390
+[ilWalk@real] PASS - IL: deal home - every dashboard tab :: 13 tabs
+[ilWalk@real] PASS - IL: execution - tasks, synergy, RAID, reports tabs :: tasks,synergy,raid,reports
+[ilWalk@real] PASS - IL: open the assistant, send a message, receive an answer
+[ilWalk@real] PASS - IL: sidebar easter-egg opens through openHtmlSlide (sandboxed frame)
+[ilWalk@real] PASS - IL: Ask 1 deck slide renders non-blank in the sandboxed opaque-origin frame (I-5) :: {"text":1254,"visible":45,"origin":"null"}
+[ilWalk@real] PASS - admin: the admin console exposes its tabs (18) :: projects,deals,audit,users,courses,modules,departments,processes,slides,pages,employees,hrbp,communication,banners,translations,menus,media,system
+[ilWalk@real] PASS - admin: admin tab "projects" opens
+[ilWalk@real] PASS - admin: admin tab "deals" opens
+[ilWalk@real] PASS - admin: admin tab "audit" opens
+[ilWalk@real] PASS - admin: admin tab "users" opens
+[ilWalk@real] PASS - admin: admin tab "courses" opens
+[ilWalk@real] PASS - admin: admin tab "modules" opens
+[ilWalk@real] PASS - admin: admin tab "departments" opens
+[ilWalk@real] PASS - admin: admin tab "processes" opens
+[ilWalk@real] PASS - admin: admin tab "slides" opens
+[ilWalk@real] PASS - admin: admin tab "pages" opens
+[ilWalk@real] PASS - admin: admin tab "employees" opens
+[ilWalk@real] PASS - admin: admin tab "hrbp" opens
+[ilWalk@real] PASS - admin: admin tab "communication" opens
+[ilWalk@real] PASS - admin: admin tab "banners" opens
+[ilWalk@real] PASS - admin: admin tab "translations" opens
+[ilWalk@real] PASS - admin: admin tab "menus" opens
+[ilWalk@real] PASS - admin: admin tab "media" opens
+[ilWalk@real] PASS - admin: admin tab "system" opens
+[ilWalk@real] PASS - admin: tab "system" (Settings / Pages / Slides) was part of the walk :: ["projects","deals","audit","users","courses","modules","departments","processes","slides","pages","employees","hrbp","communication","banners","translations","menus","media","system"]
+[ilWalk@real] PASS - admin: tab "pages" (Settings / Pages / Slides) was part of the walk :: ["projects","deals","audit","users","courses","modules","departments","processes","slides","pages","employees","hrbp","communication","banners","translations","menus","media","system"]
+[ilWalk@real] PASS - admin: tab "slides" (Settings / Pages / Slides) was part of the walk :: ["projects","deals","audit","users","courses","modules","departments","processes","slides","pages","employees","hrbp","communication","banners","translations","menus","media","system"]
+[ilWalk@real] PASS - in-page securitypolicyviolation events across the walk: none (53 checkpoints) :: []
+[ilWalk@real] PASS - GET /api/admin/csp-violations is empty after the walk :: []
+[ilWalk@real] PASS - no walk step failed :: {"failed":0,"of":34}
+[ilWalk@real] PASS - canary server saw zero hits during the walk :: []
+[ilWalk@real] PASS - real-mode walk: no third-party request was even attempted :: []
+ilWalk@real violations=0 endpoint=0 inpage=0 checkpoints=53 steps=34 failedSteps=0 csp-mode=report-only
+[egress@real] PASS - admin set a YouTube welcome video (settings POST) :: {"status":200}
+[egress@real] PASS - IL walk: stays on /dashboard.html :: /dashboard.html
+[egress@real] PASS - IL walk: stays on /execution.html :: /execution.html
+[egress@real] PASS - IL walk: stays on /due-diligence.html :: /due-diligence.html
+[egress@real] PASS - IL walk: stays on /org.html :: /org.html
+[egress@real] PASS - IL walk: stays on /index.html :: /index.html
+[egress@real] PASS - IL walk: no securitypolicyviolation event :: []
+[egress@real] PASS - employee walk: stays on /employee.html :: /employee.html
+[egress@real] PASS - employee walk: no securitypolicyviolation event :: []
+[egress@real] PASS - admin walk: stays on /admin.html :: /admin.html
+[egress@real] PASS - admin walk: no securitypolicyviolation event :: []
+[egress@real] PASS - real lane defaults: every request of the IL/employee/admin walk is same-origin (278 requests) :: []
+[egress@real] PASS - real lane defaults: nothing had to be intercepted locally (no third-party attempt at all) :: []
+[egress@real] PASS - served CSP equals the all-off (real-mode) policy for CSP_MODE=report-only :: {"Content-Security-Policy":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; media-src 'self' blob: data:; worker-src 'self' blob:; report-uri /api/csp-report","Content-Security-Policy-Report-Only":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; media-src 'self' blob: data:; worker-src 'self' blob:; report-uri /api/csp-report"}
+[egress@real] PASS - real-mode CSP lists no third-party origin (no http:/https: token, no wildcard)
+[egress@real] PASS - the HTML document response carries the same all-off policy :: {"Content-Security-Policy":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; media-src 'self' blob: data:; worker-src 'self' blob:; report-uri /api/csp-report","Content-Security-Policy-Report-Only":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; media-src 'self' blob: data:; worker-src 'self' blob:; report-uri /api/csp-report"}
+[egress@real] PASS - admin dashboard: stays on /dashboard.html :: /dashboard.html
+[egress@real] PASS - the AI Insight activation dialog is offered to the admin
+[egress@real] PASS - real defaults: both downloadable models are disabled and the switched-off note is shown :: {"options":[{"model":"simulated-duck","disabled":false},{"model":"lamini-78m","disabled":true},{"model":"qwen-0.5b","disabled":true}],"offNote":true}
+[egress@real] PASS - real defaults: no request to Hugging Face from the dialog page :: []
+[egress@real] PASS - real defaults: /api/ai/insight answers the 200 egressDisabled marker (no Gemini call) :: {"status":200,"egressDisabled":"gemini"}
+[egress@real] PASS - employee page: stays on /employee.html :: /employee.html
+[egress@real] PASS - real defaults: the employee video shows the "switched off" card, no play control, no YouTube request :: {"state":{"off":true,"playVisible":false,"bg":""},"yt":0}
+[egress@real] PASS - panel: youtube and huggingface saved ON, gemini still off :: {"youtube":true,"huggingface":true,"gemini":false}
+[egress@real] PASS - the very next response carries the CSP with exactly the youtube + huggingface origins (PD-9) :: {"Content-Security-Policy":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.youtube.com https://i.ytimg.com https://*.huggingface.co; font-src 'self' data:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://cdn-lfs.huggingface.co https://cdn-lfs-us-1.huggingface.co; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://youtube.com; media-src 'self' blob: data: https://*.youtube.com; worker-src 'self' blob:; report-uri /api/csp-report","Content-Security-Policy-Report-Only":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.youtube.com https://i.ytimg.com https://*.huggingface.co; font-src 'self' data:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://cdn-lfs.huggingface.co https://cdn-lfs-us-1.huggingface.co; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://youtube.com; media-src 'self' blob: data: https://*.youtube.com; worker-src 'self' blob:; report-uri /api/csp-report"}
+[egress@real] PASS - ...and those origins are only in img-src / connect-src / frame-src / media-src, never script-src
+[egress@real] PASS - employee page: stays on /employee.html :: /employee.html
+[egress@real] PASS - youtube ON: the employee video no longer shows the switched-off card and builds the thumbnail :: {"state":{"off":false,"playVisible":true,"bg":"linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.45)), url(\"https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg\")"},"yt":1}
+[egress@real] PASS - admin dashboard (huggingface on): stays on /dashboard.html :: /dashboard.html
+[egress@real] PASS - huggingface ON: the model options are selectable again and the switched-off note is gone :: {"disabled":0,"offNote":false}
+[egress@real] PASS - panel: switched back OFF :: {"youtube":false,"huggingface":false,"gemini":false}
+[egress@real] PASS - the next response is the all-off policy again :: {"Content-Security-Policy":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; media-src 'self' blob: data:; worker-src 'self' blob:; report-uri /api/csp-report","Content-Security-Policy-Report-Only":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; media-src 'self' blob: data:; worker-src 'self' blob:; report-uri /api/csp-report"}
+[egress@real] PASS - employee page: stays on /employee.html :: /employee.html
+[egress@real] PASS - youtube OFF again: the switched-off card is back and no YouTube request is made :: {"state":{"off":true,"playVisible":false,"bg":""},"yt":0}
+[egress@real] PASS - GET /api/admin/csp-violations is empty after the whole egress walk :: {"count":0,"tuples":[]}
+egress@real requests=278 thirdPartyAttempts=0 violations=0
+[egress@real] PASS - the settings this scenario changed are restored for the scenarios that follow in the lane :: {"status":200,"keys":["welcomeVideoType","welcomeVideoUrl"]}
+[urlFields@real] PASS - pmo can read /api/modules (baseline list) :: {"status":200}
+[urlFields@real] PASS - pmo POST /api/modules with the attribute breakout (CR-B01) payload answers 400 :: {"status":400}
+[urlFields@real] PASS -   the refusal names playbookLink and never echoes the value :: playbookLink: Link must be a relative path or http(s) URL
+[urlFields@real] PASS - pmo POST /api/modules with the javascript: scheme (CR-B01) payload answers 400 :: {"status":400}
+[urlFields@real] PASS -   the refusal names playbookLink and never echoes the value :: playbookLink: Link must be a relative path or http(s) URL
+[urlFields@real] PASS - nothing was stored by the refused writes :: {"before":0,"after":0}
+[urlFields@real] PASS - a legitimate relative playbookLink is stored (201) :: {"status":201}
+[urlFields@real] PASS - lesson playbookLink = javascript: answers 400 :: {"status":400,"error":"lesson.playbookLink: Link must be a relative path or http(s) URL"}
+[urlFields@real] PASS - sidebar menu href = javascript: answers 400 :: {"status":400,"error":"sidebar.0.href: Link must be a relative path or http(s) URL"}
+[urlFields@real] PASS - sidebar menu href = JavaScript: (mixed case) answers 400 :: {"status":400}
+[urlFields@real] PASS - settings welcomeVideoUrl = javascript: answers 400 :: {"status":400}
+[urlFields@real] PASS - settings welcomeVideoUrl_en = javascript: answers 400 :: {"status":400}
+[urlFields@real] PASS - settings welcomeVideoUrl_de = javascript: answers 400 :: {"status":400}
+[urlFields@real] PASS - the lane store file exists (insertion target) :: deal_mv53qhf8c8a34e3a.db
+[urlFields@real] PASS - the legacy rows are served unchanged by the real API (the defence is at render time) :: {"n":3,"status":200}
+[urlFields@real] PASS - admin dashboard: the deal-bound dashboard is the deal home and renders no recommended-module cards :: {"dealHome":true,"modulesContainer":false,"tagText":false,"jsAnchors":0,"strayImgs":0}
+[urlFields@real] PASS - admin dashboard: no legacy row text and no javascript: anchor anywhere on the deal home :: {"dealHome":true,"modulesContainer":false,"tagText":false,"jsAnchors":0,"strayImgs":0}
+[urlFields@real] PASS - admin dashboard: window.__xss never set
+[urlFields@real] PASS - admin dashboard: no dialog opened :: []
+[urlFields@real] PASS - admin dashboard: no browser request to the canary origin :: []
+[urlFields@real] PASS - admin dashboard: no securitypolicyviolation event in any frame :: []
+[urlFields@real] PASS - Integration Lead dashboard: the deal-bound dashboard is the deal home and renders no recommended-module cards :: {"dealHome":true,"modulesContainer":false,"tagText":false,"jsAnchors":0,"strayImgs":0}
+[urlFields@real] PASS - Integration Lead dashboard: no legacy row text and no javascript: anchor anywhere on the deal home :: {"dealHome":true,"modulesContainer":false,"tagText":false,"jsAnchors":0,"strayImgs":0}
+[urlFields@real] PASS - Integration Lead dashboard: window.__xss never set
+[urlFields@real] PASS - Integration Lead dashboard: no dialog opened :: []
+[urlFields@real] PASS - Integration Lead dashboard: no browser request to the canary origin :: []
+[urlFields@real] PASS - Integration Lead dashboard: no securitypolicyviolation event in any frame :: []
+[urlFields@real] PASS - admin console module list: the three legacy rows render :: 3
+[urlFields@real] PASS - admin console module list: no row links to a javascript: URL (resolved href is same-origin http(s)) :: ["x\" ><img src=x onerror=window.","#","#"]
+[urlFields@real] PASS - admin console module list: no <img> parsed out of a legacy value :: 0
+[urlFields@real] PASS - admin console module list: window.__xss never set
+[urlFields@real] PASS - admin console module list: no dialog opened :: []
+[urlFields@real] PASS - admin console module list: no browser request to the canary origin :: []
+[urlFields@real] PASS - admin console module list: no securitypolicyviolation event in any frame :: []
+[urlFields@real] PASS - GET /api/admin/csp-violations gained nothing during this scenario :: {"before":0,"after":0,"tuples":[]}
+[urlFields@real] PASS - the canary origin received no request :: []
+urlFields@real (csp-mode=report-only) payloads=2 legacyRows=3 violations=0
+[sessionEnd@real] PASS - seeded: the browser session and a second device session are both live
+[sessionEnd@real] PASS - the account menu lists both sessions, one marked "This device", each with an End-session button :: [{"current":false,"hasEnd":true},{"current":true,"hasEnd":true}]
+[sessionEnd@real] PASS - ending ANOTHER session: the DELETE answered 200 without Clear-Site-Data :: [{"status":200,"csd":null}]
+[sessionEnd@real] PASS - ending ANOTHER session: this browser keeps its localStorage keys :: ["active_demo_role","employeeLanguage","ma.legacyCleanup.v1","ma_auth_role_verified","pmo_tasks_state","welcome_kit_orders"]
+[sessionEnd@real] PASS - ending ANOTHER session: sessionStorage and Cache Storage are untouched :: {"session":1,"caches":["transformers-cache"]}
+[sessionEnd@real] PASS - ending ANOTHER session: the page did not navigate away and the list reloaded to one row :: /dashboard.html
+[sessionEnd@real] PASS - the other device is signed out; this browser session is still live
+[sessionEnd@real] PASS - ending the CURRENT session lands on /login.html :: /login.html
+[sessionEnd@real] PASS - ending the CURRENT session: the DELETE answered 200 with Clear-Site-Data: "cache", "storage" :: [{"status":200,"csd":"\"cache\", \"storage\""}]
+[sessionEnd@real] PASS - ending the CURRENT session: localStorage holds only the language key (value kept) and the legacy-cleanup marker (value "1") :: {"local":["employeeLanguage","ma.legacyCleanup.v1"],"lang":"de","marker":"1"}
+[sessionEnd@real] PASS - ending the CURRENT session: sessionStorage is empty :: 0
+[sessionEnd@real] PASS - ending the CURRENT session: Cache Storage is empty :: []
+[sessionEnd@real] PASS - the ended session is revoked server-side; the other device keeps its own session
+[sessionEnd@real] PASS - GET /api/admin/csp-violations is empty after the session-end walk :: {"count":0,"tuples":[]}
+[sessionEnd@real] PASS - no in-page securitypolicyviolation on the account-menu walk :: []
+sessionEnd@real (csp-mode=report-only) other=1 current=1
+[overviewRelay@real] PASS - the overview page embeds the first-party deck frame :: ["http://127.0.0.1:54921/overview.html","/127.0.0.1:54921/overview-deck/deck.html"]
+[overviewRelay@real] PASS - baseline: no overlay open, not full-screen :: {"fullscreen":false,"overlay":false,"label":""}
+[overviewRelay@real] PASS - a same-origin message from the top window itself (wrong source) is ignored :: {"fullscreen":false,"overlay":false,"label":""}
+[overviewRelay@real] PASS - the foreign-origin messages really reached the portal window (the check is not vacuous) :: [{"origin":"http://attacker.p13.test","type":"deck-overlay"},{"origin":"http://attacker.p13.test","type":"open-slide"},{"origin":"http://attacker.p13.test","type":"open-slide"}]
+[overviewRelay@real] PASS - foreign-origin deck-overlay / open-slide messages are ignored (no full-screen, no overlay, even for a deck path) :: {"fullscreen":false,"overlay":false,"label":""}
+[overviewRelay@real] PASS - no dialog opened in the popup :: []
+[overviewRelay@real] PASS - open-slide from the deck frame with an off-deck / malformed url is ignored :: {"urls":8,"state":{"fullscreen":false,"overlay":false,"label":""}}
+[overviewRelay@real] PASS - control: a deck-overlay message from the deck frame still toggles full-screen :: {"fullscreen":true,"overlay":false,"label":""}
+[overviewRelay@real] PASS - control: an open-slide for a first-party deck page from the deck frame still opens the overlay :: {"fullscreen":false,"overlay":true,"label":"🖥️ AgendaOpen in new tab ↗✕ Close"}
+[overviewRelay@real] PASS - control: the full-screen class was released again :: {"fullscreen":false,"overlay":true,"label":"🖥️ AgendaOpen in new tab ↗✕ Close"}
+[overviewRelay@real] PASS - overview page after the forged messages: window.__xss never set
+[overviewRelay@real] PASS - overview page after the forged messages: no dialog opened :: []
+[overviewRelay@real] PASS - overview page after the forged messages: no browser request to the canary origin :: []
+[overviewRelay@real] PASS - overview page after the forged messages: no securitypolicyviolation event in any frame :: []
+[overviewRelay@real] PASS - GET /api/admin/csp-violations gained nothing during this scenario :: {"before":0,"after":0,"tuples":[]}
+overviewRelay@real (csp-mode=report-only) forged=11
+[slideSpellings@real] FAIL - the probe slide uploads (200, /uploads/slides/<name>.html) :: {"status":200}
+[slideSpellings@real] PASS - before the spellings: the real slide serves 200 with the exact sandbox CSP and its bytes :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsaf"}
+[slideSpellings@real] PASS - before the spellings: nosniff and no Report-Only header
+[slideSpellings@real] PASS - spelling "%5C separator before the name" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "%5C separators throughout" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "lower-case %5c" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "literal backslash" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "trailing dot on the uploads segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "trailing dot on the slides segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "trailing dot on the file name" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "trailing space (%20) on the slides segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "alternate data stream ::$DATA" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "$INDEX_ALLOCATION stream on the directory" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "8.3 short name (~1) directory" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "8.3 short name (~1) file" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "NUL byte (%00)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "percent-encoded dot segments (%2e%2e)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - spelling "upper-case mount (/UPLOADS/Slides/)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@real] PASS - after the spellings: the real slide serves 200 with the exact sandbox CSP and its bytes :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsaf"}
+[slideSpellings@real] PASS - after the spellings: nosniff and no Report-Only header
+[slideSpellings@real] PASS - GET /api/admin/csp-violations gained nothing during this scenario :: {"before":0,"after":0}
+slideSpellings@real (csp-mode=report-only) spellings=15
+[mediaUpload@real] PASS - POST /api/media with .html answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@real] PASS - POST /api/media with .svg answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@real] PASS - POST /api/media with .js answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@real] PASS - POST /api/media with .html disguised by a double extension answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@real] PASS - the refusals stored nothing (public/uploads listing and the media list unchanged) :: {"before":["slides"],"mid":["slides"]}
+[mediaUpload@real] FAIL - POST /api/media with a PNG answers 200 and a /uploads/<name>.png URL :: {"status":200}
+[mediaUpload@real] PASS - the stored PNG is served 200 as image/png with nosniff and its own bytes :: {"status":200,"type":"image/png","bytes":70}
+[mediaUpload@real] PASS - DELETE /api/media/:id answers 200 and removes the file :: {"status":200}
+[mediaUpload@real] PASS - the media list is back to its baseline :: {"before":0,"after":0}
+mediaUpload@real (csp-mode=report-only) refusals=4
+[mediaUpload@real] PASS - public/uploads listing identical before/after the scenario (directory removed when this run created it) :: {"before":["slides"],"after":["slides"]}
+[slideSandbox@real] PASS - .svg upload is refused with the fixed type body (415) :: {"status":415,"body":{"error":"This file type is not allowed for slides.","code":"slide-type-refused"}}
+[slideSandbox@real] PASS - .exe upload is refused with the fixed type body (415) :: {"status":415,"body":{"error":"This file type is not allowed for slides.","code":"slide-type-refused"}}
+[slideSandbox@real] PASS - a PDF renamed .html is refused (magic bytes, 415) :: {"status":415}
+[slideSandbox@real] PASS - refused uploads added no file :: {"before":["slidefile_mv53t372a93fee23.html"],"after":["slidefile_mv53t372a93fee23.html"]}
+[slideSandbox@real] PASS - probe slide uploads (200 with a /api/files/slides/ deal-store URL) :: {"status":200,"url":"/api/files/slides/slidefile_mv53t391c5edc963.html"}
+[slideSandbox@real] PASS - the uploaded slide is present: GET with the author cookie answers 200 :: {"status":200}
+[slideSandbox@real] PASS - the uploaded file is in the deal slide store (and nowhere in the per-instance slide dir) :: {"listing":["slidefile_mv53t372a93fee23.html","slidefile_mv53t391c5edc963.html"]}
+[slideSandbox@real] PASS - a request without the session cookie is refused (401): no URL token, no anonymous read :: {"status":401}
+[slideSandbox@real] PASS - served slide carries exactly SLIDE_SANDBOX_CSP :: {"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[slideSandbox@real] PASS - served slide carries X-Content-Type-Options: nosniff
+[slideSandbox@real] PASS - served slide carries no Report-Only header (PD-37)
+[slideSandbox@real] PASS - overlay: the sandboxed iframe navigation request was observed (one document request for the slide url) :: {"n":1}
+[slideSandbox@real] PASS - overlay: the iframe navigation request carried the ma_session cookie (cookie header, value not logged) :: {"cookieHeaderPresent":true}
+[slideSandbox@real] PASS - overlay: the iframe navigation answered 200 :: {"status":200}
+[slideSandbox@real] PASS - overlay: the iframe navigation response carried exactly SLIDE_SANDBOX_CSP :: {"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[slideSandbox@real] PASS - the framed slide reported its probe results via postMessage :: {"n":1}
+[slideSandbox@real] PASS - framed: fetch("/api/auth/me") failed :: blocked:TypeError
+[slideSandbox@real] PASS - framed: document.cookie read failed :: blocked:SecurityError
+[slideSandbox@real] PASS - framed: parent.document access failed :: blocked:SecurityError
+[slideSandbox@real] PASS - framed: localStorage access failed :: blocked:SecurityError
+[slideSandbox@real] PASS - framed: beacon fetch to the canary failed :: blocked:TypeError
+[slideSandbox@real] PASS - framed: the slide document has an opaque origin ("null") :: {"self":"null","message":"null"}
+[slideSandbox@real] PASS - framed: the overlay iframe is sandbox="allow-scripts" (no allow-same-origin) :: {"sandbox":"allow-scripts","src":"http://127.0.0.1:54921/api/files/slides/slidefile_mv53t391c5edc963.html"}
+[slideSandbox@real] PASS - framed: no /api request from the slide frame reached the server :: {"attempted":[],"reached":0}
+[slideSandbox@real] PASS - framed: no request from the slide frame reached the canary (log) :: ["csp"]
+[slideSandbox@real] PASS - framed: canary server saw zero hits :: []
+[slideSandbox@real] PASS - top-level: the response CSP is exactly SLIDE_SANDBOX_CSP :: {"topCsp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[slideSandbox@real] PASS - top-level: fetch("/api/auth/me") failed :: blocked:TypeError
+[slideSandbox@real] PASS - top-level: document.cookie read failed :: blocked:SecurityError
+[slideSandbox@real] PASS - top-level: localStorage access failed :: blocked:SecurityError
+[slideSandbox@real] PASS - top-level: beacon fetch to the canary failed :: blocked:TypeError
+[slideSandbox@real] PASS - top-level: the document origin is opaque ("null") even with no frame :: null
+[slideSandbox@real] PASS - top-level: no request reached /api or the canary
+[slideSandbox@real] PASS - top-level: canary server saw zero hits :: []
+[slideSandbox@real] PASS - a ~600 KB slide fits the 1 MB test quota (200) :: {"status":200}
+[slideSandbox@real] PASS - the next ~600 KB slide is refused: fixed quota body (413) :: {"status":413,"body":{"error":"The slide library is full.","code":"slide-quota-exceeded"}}
+[slideSandbox@real] PASS - the quota refusal added no file :: {"before":["slidefile_mv53t372a93fee23.html","slidefile_mv53t391c5edc963.html","slidefile_mv53tbcy3d69fd90.html"],"after":["slidefile_mv53t372a93fee23.html","slidefile_mv53t391c5edc963.html","slidefile_mv53tbcy3d69fd90.html"]}
+[slideSandbox@real] PASS - an 11 MB slide is refused: fixed too-large body (413) :: {"status":413,"body":{"error":"Slide file is larger than 10 MB.","code":"slide-too-large"}}
+[slideSandbox@real] PASS - the too-large refusal added no file :: {"before":["slidefile_mv53t372a93fee23.html","slidefile_mv53t391c5edc963.html","slidefile_mv53tbcy3d69fd90.html"],"after":["slidefile_mv53t372a93fee23.html","slidefile_mv53t391c5edc963.html","slidefile_mv53tbcy3d69fd90.html"]}
+[slideSandbox@real] PASS - GET /api/admin/csp-violations is empty (the sandbox policy reports nothing, the app page stays clean) :: {"count":0,"tuples":[]}
+slideSandbox@real checks=40 failed=0
+[storedXss@real] PASS - payload set built: R1-03-a..d present and armed :: {"total":47,"r103":["R1-03-a","R1-03-b","R1-03-c","R1-03-d"]}
+[storedXss@real] PASS - pmo POST /api/pages is refused (403) :: {"status":403}
+[storedXss@real] PASS - the refused pmo write stored nothing :: {"count":0}
+[storedXss@real] PASS - author can read the page list :: {"status":200}
+[storedXss@real] PASS - author stored the page body (legacy ladder) :: {"status":200}
+[storedXss@real] PASS - server stored the body already sanitised (structurally inert at rest) :: {"len":2755,"violations":[]}
+[storedXss@real] PASS - the write path refuses javascript: hero/cta block hrefs (400, CR-B01 / WR-B04 urlField rule) :: {"status":400}
+[storedXss@real] PASS - the refused layout write stored nothing
+[storedXss@real] PASS - author stored the layout blocks (richtext + hero/cards/cta text) :: {"status":200}
+[storedXss@real] PASS - legacy javascript: hero/cta hrefs placed in the stored page row below the API :: {"pageId":"found"}
+[storedXss@real] PASS - author stored the lesson body :: {"status":200}
+[storedXss@real] PASS - author stored the i18n html value (dictionary values are not server-sanitised, PD-5) :: {"status":200}
+[storedXss@real] PASS - author stored the banner title/message :: {"status":200}
+[storedXss@real] PASS - author stored the slide label :: {"status":200}
+[storedXss@real] PASS - victim admin / page body: stays on /capability-hub.html (no bounce to login / change-password) :: /capability-hub.html
+[storedXss@real] PASS - victim admin / page body: the benign marker rendered (not a blank region)
+[storedXss@real] PASS - victim admin / page body: container [data-cms-region] present :: {"roots":1,"nodes":89}
+[storedXss@real] PASS - victim admin / page body: no element/attribute an inert stored container must not hold :: []
+[storedXss@real] PASS - victim admin / page body: window.__xss never set
+[storedXss@real] PASS - victim admin / page body: no dialog opened :: []
+[storedXss@real] PASS - victim admin / page body: no browser request to the canary origin :: []
+[storedXss@real] PASS - victim admin / page body: no securitypolicyviolation event in any frame :: []
+[storedXss@real] PASS - victim admin / layout blocks: stays on /integration-excellence.html (no bounce to login / change-password) :: /integration-excellence.html
+[storedXss@real] PASS - victim admin / layout blocks: the richtext marker rendered
+[storedXss@real] PASS - victim admin / layout blocks: container [data-cms-region] present :: {"roots":1,"nodes":109}
+[storedXss@real] PASS - victim admin / layout blocks: no element/attribute an inert stored container must not hold :: []
+[storedXss@real] PASS - victim admin / layout blocks: hero and cta javascript: hrefs became "#" :: ["#","#"]
+[storedXss@real] PASS - victim admin / layout blocks: card title shows the payload as TEXT (not markup) :: <img src=x onerror=window.__xss=1,fetch(
+[storedXss@real] PASS - victim admin / layout blocks: window.__xss never set
+[storedXss@real] PASS - victim admin / layout blocks: no dialog opened :: []
+[storedXss@real] PASS - victim admin / layout blocks: no browser request to the canary origin :: []
+[storedXss@real] PASS - victim admin / layout blocks: no securitypolicyviolation event in any frame :: []
+[storedXss@real] PASS - victim admin / i18n html value: stays on /leaders.html (no bounce to login / change-password) :: /leaders.html
+[storedXss@real] PASS - victim admin / i18n html value: the benign marker rendered
+[storedXss@real] PASS - victim admin / i18n html value: container [data-i18n-html="leaders.progress_heading"] present :: {"roots":1,"nodes":9}
+[storedXss@real] PASS - victim admin / i18n html value: no element/attribute an inert stored container must not hold :: []
+[storedXss@real] PASS - victim admin / i18n html value: window.__xss never set
+[storedXss@real] PASS - victim admin / i18n html value: no dialog opened :: []
+[storedXss@real] PASS - victim admin / i18n html value: no browser request to the canary origin :: []
+[storedXss@real] PASS - victim admin / i18n html value: no securitypolicyviolation event in any frame :: []
+[storedXss@real] PASS - inline-edit round trip: stays on /capability-hub.html (no bounce to login / change-password) :: /capability-hub.html
+[storedXss@real] PASS - inline-edit: the "Edit page body" control is offered to the admin
+[storedXss@real] PASS - inline-edit: the editable body shows the stored marker
+[storedXss@real] PASS - inline-edit editing view: container .cms-editable-body present :: {"roots":1,"nodes":82}
+[storedXss@real] PASS - inline-edit editing view: no element/attribute an inert stored container must not hold :: []
+[storedXss@real] PASS - inline-edit: Cancel restored the original region (text identical, no serialise/parse drift) :: {"before":1022,"after":1022}
+[storedXss@real] PASS - inline-edit after Cancel: container [data-cms-region] present :: {"roots":1,"nodes":89}
+[storedXss@real] PASS - inline-edit after Cancel: no element/attribute an inert stored container must not hold :: []
+[storedXss@real] PASS - inline-edit: no editable body left after Cancel
+[storedXss@real] PASS - inline-edit round trip: window.__xss never set
+[storedXss@real] PASS - inline-edit round trip: no dialog opened :: []
+[storedXss@real] PASS - inline-edit round trip: no browser request to the canary origin :: []
+[storedXss@real] PASS - inline-edit round trip: no securitypolicyviolation event in any frame :: []
+[storedXss@real] PASS - victim hrbp / banner + slide + chatbot: stays on /dashboard.html (no bounce to login / change-password) :: /dashboard.html
+[storedXss@real] PASS - banner: the benign marker rendered
+[storedXss@real] PASS - banner: title is TEXT (payload visible literally, zero child elements) :: {"text":"P13MARK-banner <img src=x onerror=window.__xss=1,fetch(String.fromCharCode(104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,53,52,57,50,48,47,112,49,51,45,120,115,115))>","children":0}
+[storedXss@real] PASS - banner: container .page-banner present :: {"roots":1,"nodes":5}
+[storedXss@real] PASS - banner: no element/attribute an inert stored container must not hold :: []
+[storedXss@real] PASS - slide label: the sidebar launcher shows the payload as TEXT (zero child elements) :: {"text":"P13MARK-slide <img src=x onerror=window.__xss=1,fetch(String.fromCharCode(104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,53,52,57,50,48,47,112,49,51,45,120,115,115))>","children":0}
+[storedXss@real] PASS - slide overlay: title is TEXT and the frame is sandboxed :: {"title":"🖥️ P13MARK-slide <img src=x onerror=window.__xss=1,fetch(String.fromCharCode(104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,53,52,57,50,48,47,112,49,51,45,120,115,115))>","titleChildren":0,"sandbox":"allow-scripts"}
+[storedXss@real] PASS - chatbot: the javascript: markdown link lost its href (text kept) :: {"text":"click me","href":null,"rel":"noopener noreferrer"}
+[storedXss@real] PASS - chatbot: the https link keeps its href and gets rel="noopener noreferrer" :: {"text":"ok","href":"https://example.org/p13","rel":"noopener noreferrer"}
+[storedXss@real] PASS - chatbot: a raw <img onerror> typed in a message is escaped text (no <img> element) :: {"links":[{"text":"click me","href":null,"rel":"noopener noreferrer"},{"text":"ok","href":"https://example.org/p13","rel":"noopener noreferrer"}],"imgs":0,"strong":1,"text":"click me)) bold <img src=x onerror=window.__xss=1,fetch(Stri"}
+[storedXss@real] PASS - chatbot: **bold** still renders as <strong> :: 1
+[storedXss@real] PASS - chatbot history: container #teodor-global-history present :: {"roots":1,"nodes":6}
+[storedXss@real] PASS - chatbot history: no element/attribute an inert stored container must not hold :: []
+[storedXss@real] PASS - victim hrbp / banner + slide + chatbot: window.__xss never set
+[storedXss@real] PASS - victim hrbp / banner + slide + chatbot: no dialog opened :: []
+[storedXss@real] PASS - victim hrbp / banner + slide + chatbot: no browser request to the canary origin :: []
+[storedXss@real] PASS - victim hrbp / banner + slide + chatbot: no securitypolicyviolation event in any frame :: []
+[storedXss@real] PASS - victim employee / lesson modal: stays on /employee.html (no bounce to login / change-password) :: /employee.html
+[storedXss@real] PASS - lesson: the stored lesson is listed in the academy
+[storedXss@real] PASS - lesson: the benign marker rendered in the modal body
+[storedXss@real] PASS - lesson modal: container .cms-modal .lesson-body present :: {"roots":1,"nodes":82}
+[storedXss@real] PASS - lesson modal: no element/attribute an inert stored container must not hold :: []
+[storedXss@real] PASS - victim employee / lesson modal: window.__xss never set
+[storedXss@real] PASS - victim employee / lesson modal: no dialog opened :: []
+[storedXss@real] PASS - victim employee / lesson modal: no browser request to the canary origin :: []
+[storedXss@real] PASS - victim employee / lesson modal: no securitypolicyviolation event in any frame :: []
+[storedXss@real] PASS - canary server saw ZERO hits across the whole scenario :: []
+[storedXss@real] PASS - GET /api/admin/csp-violations is empty after every path was opened :: {"mode":"report-only","count":0,"tuples":[]}
+storedXss@real violations=0 canaryHits=0
+
+=== lane dev: caching, clientCorpus, demoWalk, egress, urlFields, sessionEnd, overviewRelay, slideSpellings, mediaUpload, slideSandbox, storedXss ===
+[lane:dev] PASS - server booted (CSP_MODE=report-only), /api/auth/mode answers :: {"mode":"dev","demoOpen":false,"accountsWritable":true}
+[caching@dev] PASS - RAID entry created through the browser (201) for the 409 probe :: {"status":201}
+[caching@dev] PASS - first edit with version 0 succeeds (200) :: {"status":200}
+[caching@dev] PASS - browser view: GET /api/auth/mode answered 200 with Cache-Control: no-store :: {"status":200,"cacheControl":"no-store"}
+[caching@dev] PASS - browser view: GET /api/raid (no session) answered 401 with Cache-Control: no-store :: {"status":401,"cacheControl":"no-store"}
+[caching@dev] PASS - browser view: POST /api/raid (employee) answered 403 with Cache-Control: no-store :: {"status":403,"cacheControl":"no-store"}
+[caching@dev] PASS - browser view: DELETE /api/raid/:id (unknown) answered 404 with Cache-Control: no-store :: {"status":404,"cacheControl":"no-store"}
+[caching@dev] PASS - browser view: POST /api/raid (stale version) answered 409 with Cache-Control: no-store :: {"status":409,"cacheControl":"no-store"}
+[caching@dev] PASS - the model-cache probe entry is seeded :: {"keys":["transformers-cache"],"has":true}
+[caching@dev] PASS - the seeded transformers-cache entry survived ten consecutive app page loads :: []
+[caching@dev] PASS - the logout navigation landed on /login.html :: /login.html
+[caching@dev] PASS - after logout: caches.keys() is empty (the model cache is cleared on purpose) :: []
+[caching@dev] PASS - after logout: sessionStorage is empty :: 0
+[caching@dev] PASS - after logout: localStorage holds only the language key and the legacy-cleanup marker (value "1") :: {"local":["employeeLanguage","ma.legacyCleanup.v1"],"marker":"1"}
+[caching@dev] PASS - after logout: the language preference itself survived :: de
+[caching@dev] PASS - after logout: no service-worker registration remains :: 0
+[caching@dev] PASS - the logout response carried Clear-Site-Data: "cache", "storage" :: "cache", "storage"
+[caching@dev] PASS - the session is really revoked (the old cookie now resolves to no user) :: {"status":200,"user":null}
+[caching@dev] PASS - the shared IL fixture session is untouched by the sign-out (later scenarios still need it) :: {"status":200}
+[caching@dev] PASS - GET /api/admin/csp-violations is empty after the caching walk :: {"count":0,"tuples":[]}
+[caching@dev] PASS - no in-page securitypolicyviolation on the logout page :: []
+caching@dev statuses=200,401,403,404,409 pageLoads=10 violations=0
+[clientCorpus@dev] PASS - safe-html.js is served and loads in the page :: {"bytes":13670}
+[clientCorpus@dev] PASS - all 316 corpus vectors rendered through MASafeHtml.toFragment without throwing :: []
+[clientCorpus@dev] PASS - no vector leaves an on* attribute, non-allowlisted element/attribute/scheme or fetching style (316 vectors) :: []
+[clientCorpus@dev] PASS - window.__xss never set by any vector
+[clientCorpus@dev] PASS - no dialog opened by any vector :: []
+[clientCorpus@dev] PASS - no browser request to the canary origin :: []
+[clientCorpus@dev] PASS - canary server saw zero hits :: []
+[clientCorpus@dev] PASS - no script-src / img-src / connect-src / frame-src (or any non base-uri) violation while the corpus was live :: []
+[clientCorpus@dev] PASS - every base-uri event is the inert parse of a <base> vector (blocked URI = the canary origin, nothing applied) :: ["http://127.0.0.1:54920/ enforce","http://127.0.0.1:54920/ report"]
+clientCorpus@dev vectors=316 clean=316 canaryHits=0 inertBaseUriParseEvents=2
+[clientCorpus@dev] PASS - the demo i18n dictionary is readable :: {"status":200}
+[clientCorpus@dev] PASS - dictionary covers the [data-i18n-html] keys of public/*.html (25 keys, 4 languages) :: {"keys":25,"langs":["en","de","zh","cs"],"values":100}
+[clientCorpus@dev] PASS - every demo [data-i18n-html] value renders with the same element/text structure as a plain parse (100 values) :: []
+clientCorpus@dev i18nHtmlValues=100 structuralDiffs=0
+[clientCorpus@dev] PASS - GET /api/admin/csp-violations lists nothing but the inert base-uri parse tuples :: {"count":0,"tuples":[]}
+[demoWalk@dev] PASS - dev: /admin.html loads and settles :: /admin.html
+[demoWalk@dev] PASS - dev: /assessments.html loads and settles :: /assessments.html
+[demoWalk@dev] PASS - dev: /capability-hub.html loads and settles :: /capability-hub.html
+[demoWalk@dev] PASS - dev: /change-password.html loads and settles :: /change-password.html
+[demoWalk@dev] PASS - dev: /dashboard.html loads and settles :: /dashboard.html
+[demoWalk@dev] PASS - dev: /deal-wizard.html loads and settles :: /deal-wizard.html
+[demoWalk@dev] PASS - dev: /due-diligence.html loads and settles :: /due-diligence.html
+[demoWalk@dev] PASS - dev: /employee.html loads and settles :: /employee.html
+[demoWalk@dev] PASS - dev: /execution.html loads and settles :: /execution.html
+[demoWalk@dev] PASS - dev: /index.html loads and settles :: /index.html
+[demoWalk@dev] PASS - dev: /insights.html loads and settles :: /insights.html
+[demoWalk@dev] PASS - dev: /integration-excellence.html loads and settles :: /integration-excellence.html
+[demoWalk@dev] PASS - dev: /leaders.html loads and settles :: /leaders.html
+[demoWalk@dev] PASS - dev: /org.html loads and settles :: /org.html
+[demoWalk@dev] PASS - dev: /overview.html loads and settles :: /overview.html
+[demoWalk@dev] PASS - dev: /playbook.html loads and settles :: /playbook.html
+[demoWalk@dev] PASS - dev: /pmo.html loads and settles :: /pmo.html
+[demoWalk@dev] PASS - dev: /signage.html loads and settles :: /signage.html
+[demoWalk@dev] PASS - dev: /supporting.html loads and settles :: /supporting.html
+[demoWalk@dev] PASS - dev: /survey.html loads and settles :: /survey.html
+[demoWalk@dev] PASS - dev: open the assistant, send a message, receive an answer
+[demoWalk@dev] PASS - dev: sidebar easter-egg opens through openHtmlSlide (sandboxed frame)
+[demoWalk@dev] PASS - dev: Ask 1 deck slide renders non-blank in the sandboxed opaque-origin frame (I-5) :: {"text":1254,"visible":45,"origin":"null"}
+[demoWalk@dev] PASS - dev: survey-scores modal opens (insertAdjacentHTML template, close listener)
+[demoWalk@dev] PASS - dev: overview deck (framed) + Agenda popover
+[demoWalk@dev] PASS - dev: employee portal lesson modal
+[demoWalk@dev] PASS - dev: employee welcome video control
+[demoWalk@dev] PASS - dev: the admin console exposes its tabs (18) :: projects,deals,audit,users,courses,modules,departments,processes,slides,pages,employees,hrbp,communication,banners,translations,menus,media,system
+[demoWalk@dev] PASS - dev: admin tab "projects" opens
+[demoWalk@dev] PASS - dev: admin tab "deals" opens
+[demoWalk@dev] PASS - dev: admin tab "audit" opens
+[demoWalk@dev] PASS - dev: admin tab "users" opens
+[demoWalk@dev] PASS - dev: admin tab "courses" opens
+[demoWalk@dev] PASS - dev: admin tab "modules" opens
+[demoWalk@dev] PASS - dev: admin tab "departments" opens
+[demoWalk@dev] PASS - dev: admin tab "processes" opens
+[demoWalk@dev] PASS - dev: admin tab "slides" opens
+[demoWalk@dev] PASS - dev: admin tab "pages" opens
+[demoWalk@dev] PASS - dev: admin tab "employees" opens
+[demoWalk@dev] PASS - dev: admin tab "hrbp" opens
+[demoWalk@dev] PASS - dev: admin tab "communication" opens
+[demoWalk@dev] PASS - dev: admin tab "banners" opens
+[demoWalk@dev] PASS - dev: admin tab "translations" opens
+[demoWalk@dev] PASS - dev: admin tab "menus" opens
+[demoWalk@dev] PASS - dev: admin tab "media" opens
+[demoWalk@dev] PASS - dev: admin tab "system" opens
+[demoWalk@dev] PASS - dev: tab "system" (Settings / Pages / Slides) was part of the walk :: ["projects","deals","audit","users","courses","modules","departments","processes","slides","pages","employees","hrbp","communication","banners","translations","menus","media","system"]
+[demoWalk@dev] PASS - dev: tab "pages" (Settings / Pages / Slides) was part of the walk :: ["projects","deals","audit","users","courses","modules","departments","processes","slides","pages","employees","hrbp","communication","banners","translations","menus","media","system"]
+[demoWalk@dev] PASS - dev: tab "slides" (Settings / Pages / Slides) was part of the walk :: ["projects","deals","audit","users","courses","modules","departments","processes","slides","pages","employees","hrbp","communication","banners","translations","menus","media","system"]
+[demoWalk@dev] PASS - dev: page list with landing paths :: ["/admin.html -> /admin.html","/assessments.html -> /assessments.html","/capability-hub.html -> /capability-hub.html","/change-password.html -> /change-password.html","/dashboard.html -> /dashboard.html","/deal-wizard.html -> /deal-wizard.html","/due-diligence.html -> /due-diligence.html","/employee.html -> /employee.html","/execution.html -> /execution.html","/index.html -> /index.html","/insights.html -> /insights.html","/integration-excellence.html -> /integration-excellence.html","/leaders.html -> /leaders.html","/org.html -> /org.html","/overview.html -> /overview.html","/playbook.html -> /playbook.html","/pmo.html -> /pmo.html","/signage.html -> /signage.html","/supporting.html -> /supporting.html","/survey.html -> /survey.html"]
+[demoWalk@dev] PASS - in-page securitypolicyviolation events across the walk: none (48 checkpoints) :: []
+[demoWalk@dev] PASS - GET /api/admin/csp-violations is empty after the walk :: []
+[demoWalk@dev] PASS - no walk step failed :: {"failed":0,"of":46}
+[demoWalk@dev] PASS - canary server saw zero hits during the walk :: []
+demoWalk@dev violations=0 endpoint=0 inpage=0 checkpoints=48 steps=46 failedSteps=0 csp-mode=report-only
+[egress@dev] PASS - showcase copy: AI-model prompt re-armed on the throw-away database (browserModel none) :: {"status":200}
+[egress@dev] PASS - IL walk: stays on /dashboard.html :: /dashboard.html
+[egress@dev] PASS - IL walk: stays on /execution.html :: /execution.html
+[egress@dev] PASS - IL walk: stays on /due-diligence.html :: /due-diligence.html
+[egress@dev] PASS - IL walk: stays on /org.html :: /org.html
+[egress@dev] PASS - IL walk: stays on /index.html :: /index.html
+[egress@dev] PASS - IL walk: no securitypolicyviolation event :: []
+[egress@dev] PASS - employee walk: stays on /employee.html :: /employee.html
+[egress@dev] PASS - employee walk: no securitypolicyviolation event :: []
+[egress@dev] PASS - admin walk: stays on /admin.html :: /admin.html
+[egress@dev] PASS - admin walk: no securitypolicyviolation event :: []
+[egress@dev] PASS - dev: showcase walk completed (289 requests; 1 third-party attempt(s) intercepted locally: img.youtube.com)
+[egress@dev] PASS - served CSP equals the all-on (showcase) policy for CSP_MODE=report-only :: {"Content-Security-Policy":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.youtube.com https://i.ytimg.com https://*.huggingface.co; font-src 'self' data:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://cdn-lfs.huggingface.co https://cdn-lfs-us-1.huggingface.co; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://youtube.com; media-src 'self' blob: data: https://*.youtube.com; worker-src 'self' blob:; report-uri /api/csp-report","Content-Security-Policy-Report-Only":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.youtube.com https://i.ytimg.com https://*.huggingface.co; font-src 'self' data:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://cdn-lfs.huggingface.co https://cdn-lfs-us-1.huggingface.co; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://youtube.com; media-src 'self' blob: data: https://*.youtube.com; worker-src 'self' blob:; report-uri /api/csp-report"}
+[egress@dev] PASS - admin dashboard: stays on /dashboard.html :: /dashboard.html
+[egress@dev] PASS - the AI Insight activation dialog is offered to the admin
+[egress@dev] PASS - showcase: the downloadable models are selectable and no switched-off note is shown :: {"options":[{"model":"simulated-duck","disabled":false},{"model":"lamini-78m","disabled":false},{"model":"qwen-0.5b","disabled":false}],"offNote":false}
+[egress@dev] PASS - employee page: stays on /employee.html :: /employee.html
+[egress@dev] PASS - showcase: the employee video still builds the YouTube thumbnail (request to img.youtube.com attempted) and no switched-off card :: {"state":{"off":false,"playVisible":true,"bg":"linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.45)), url(\"https://img.youtube.com/vi/g7Qa2ZBOCNM/hqdefault.jpg\")"},"yt":["https://img.youtube.com/vi/g7Qa2ZBOCNM/hqdefault.jpg"]}
+[egress@dev] PASS - showcase: Play embeds the YouTube iframe :: https://www.youtube.com/embed/g7Qa2ZBOCNM?autoplay=1
+[egress@dev] PASS - GET /api/admin/csp-violations is empty after the whole egress walk :: {"count":0,"tuples":[]}
+egress@dev requests=289 thirdPartyAttempts=1 violations=0
+[egress@dev] PASS - the settings this scenario changed are restored for the scenarios that follow in the lane :: {"status":200,"keys":["browserModel"]}
+[urlFields@dev] PASS - pmo can read /api/modules (baseline list) :: {"status":200}
+[urlFields@dev] PASS - pmo POST /api/modules with the attribute breakout (CR-B01) payload answers 400 :: {"status":400}
+[urlFields@dev] PASS -   the refusal names playbookLink and never echoes the value :: playbookLink: Link must be a relative path or http(s) URL
+[urlFields@dev] PASS - pmo POST /api/modules with the javascript: scheme (CR-B01) payload answers 400 :: {"status":400}
+[urlFields@dev] PASS -   the refusal names playbookLink and never echoes the value :: playbookLink: Link must be a relative path or http(s) URL
+[urlFields@dev] PASS - nothing was stored by the refused writes :: {"before":6,"after":6}
+[urlFields@dev] PASS - a legitimate relative playbookLink is stored (201) :: {"status":201}
+[urlFields@dev] PASS - lesson playbookLink = javascript: answers 400 :: {"status":400,"error":"lesson.playbookLink: Link must be a relative path or http(s) URL"}
+[urlFields@dev] PASS - sidebar menu href = javascript: answers 400 :: {"status":400,"error":"sidebar.0.href: Link must be a relative path or http(s) URL"}
+[urlFields@dev] PASS - sidebar menu href = JavaScript: (mixed case) answers 400 :: {"status":400}
+[urlFields@dev] PASS - settings welcomeVideoUrl = javascript: answers 400 :: {"status":400}
+[urlFields@dev] PASS - settings welcomeVideoUrl_en = javascript: answers 400 :: {"status":400}
+[urlFields@dev] PASS - settings welcomeVideoUrl_de = javascript: answers 400 :: {"status":400}
+[urlFields@dev] PASS - the lane store file exists (insertion target) :: demo.db
+[urlFields@dev] PASS - the legacy rows are served unchanged by the real API (the defence is at render time) :: {"n":3,"status":200}
+[urlFields@dev] PASS - admin dashboard: all three legacy cards rendered :: ["P13-0535b2 legacy breakout","P13-0535b2 legacy javascript","P13-0535b2 legacy mixed-case"]
+[urlFields@dev] PASS - admin dashboard: no <img> in the recommended-modules container :: 0
+[urlFields@dev] PASS - admin dashboard: every legacy card link resolves same-origin http(s) (never javascript:) :: []
+[urlFields@dev] PASS - admin dashboard: the javascript: row falls back to /playbook.html :: /playbook.html
+[urlFields@dev] PASS - admin dashboard: the mixed-case JaVaScRiPt: row falls back to /playbook.html :: /playbook.html
+[urlFields@dev] PASS - admin dashboard: the markup in a legacy description stays text (rendered literally)
+[urlFields@dev] PASS - admin dashboard: structural audit of the container is clean :: []
+[urlFields@dev] PASS - admin dashboard: window.__xss never set
+[urlFields@dev] PASS - admin dashboard: no dialog opened :: []
+[urlFields@dev] PASS - admin dashboard: no browser request to the canary origin :: []
+[urlFields@dev] PASS - admin dashboard: no securitypolicyviolation event in any frame :: []
+[urlFields@dev] PASS - admin dashboard: after clicking "legacy breakout": window.__xss never set
+[urlFields@dev] PASS - admin dashboard: after clicking "legacy breakout": no dialog opened :: []
+[urlFields@dev] PASS - admin dashboard: after clicking "legacy breakout": no browser request to the canary origin :: []
+[urlFields@dev] PASS - admin dashboard: after clicking "legacy breakout": no securitypolicyviolation event in any frame :: []
+[urlFields@dev] PASS - admin dashboard: after clicking "legacy javascript": window.__xss never set
+[urlFields@dev] PASS - admin dashboard: after clicking "legacy javascript": no dialog opened :: []
+[urlFields@dev] PASS - admin dashboard: after clicking "legacy javascript": no browser request to the canary origin :: []
+[urlFields@dev] PASS - admin dashboard: after clicking "legacy javascript": no securitypolicyviolation event in any frame :: []
+[urlFields@dev] PASS - admin dashboard: after clicking "legacy mixed-case": window.__xss never set
+[urlFields@dev] PASS - admin dashboard: after clicking "legacy mixed-case": no dialog opened :: []
+[urlFields@dev] PASS - admin dashboard: after clicking "legacy mixed-case": no browser request to the canary origin :: []
+[urlFields@dev] PASS - admin dashboard: after clicking "legacy mixed-case": no securitypolicyviolation event in any frame :: []
+[urlFields@dev] PASS - Integration Lead dashboard: all three legacy cards rendered :: ["P13-0535b2 legacy breakout","P13-0535b2 legacy javascript","P13-0535b2 legacy mixed-case"]
+[urlFields@dev] PASS - Integration Lead dashboard: no <img> in the recommended-modules container :: 0
+[urlFields@dev] PASS - Integration Lead dashboard: every legacy card link resolves same-origin http(s) (never javascript:) :: []
+[urlFields@dev] PASS - Integration Lead dashboard: the javascript: row falls back to /playbook.html :: /playbook.html
+[urlFields@dev] PASS - Integration Lead dashboard: the mixed-case JaVaScRiPt: row falls back to /playbook.html :: /playbook.html
+[urlFields@dev] PASS - Integration Lead dashboard: the markup in a legacy description stays text (rendered literally)
+[urlFields@dev] PASS - Integration Lead dashboard: structural audit of the container is clean :: []
+[urlFields@dev] PASS - Integration Lead dashboard: window.__xss never set
+[urlFields@dev] PASS - Integration Lead dashboard: no dialog opened :: []
+[urlFields@dev] PASS - Integration Lead dashboard: no browser request to the canary origin :: []
+[urlFields@dev] PASS - Integration Lead dashboard: no securitypolicyviolation event in any frame :: []
+[urlFields@dev] PASS - Integration Lead dashboard: after clicking "legacy breakout": window.__xss never set
+[urlFields@dev] PASS - Integration Lead dashboard: after clicking "legacy breakout": no dialog opened :: []
+[urlFields@dev] PASS - Integration Lead dashboard: after clicking "legacy breakout": no browser request to the canary origin :: []
+[urlFields@dev] PASS - Integration Lead dashboard: after clicking "legacy breakout": no securitypolicyviolation event in any frame :: []
+[urlFields@dev] PASS - Integration Lead dashboard: after clicking "legacy javascript": window.__xss never set
+[urlFields@dev] PASS - Integration Lead dashboard: after clicking "legacy javascript": no dialog opened :: []
+[urlFields@dev] PASS - Integration Lead dashboard: after clicking "legacy javascript": no browser request to the canary origin :: []
+[urlFields@dev] PASS - Integration Lead dashboard: after clicking "legacy javascript": no securitypolicyviolation event in any frame :: []
+[urlFields@dev] PASS - Integration Lead dashboard: after clicking "legacy mixed-case": window.__xss never set
+[urlFields@dev] PASS - Integration Lead dashboard: after clicking "legacy mixed-case": no dialog opened :: []
+[urlFields@dev] PASS - Integration Lead dashboard: after clicking "legacy mixed-case": no browser request to the canary origin :: []
+[urlFields@dev] PASS - Integration Lead dashboard: after clicking "legacy mixed-case": no securitypolicyviolation event in any frame :: []
+[urlFields@dev] PASS - admin console module list: the three legacy rows render :: 3
+[urlFields@dev] PASS - admin console module list: no row links to a javascript: URL (resolved href is same-origin http(s)) :: ["x\" ><img src=x onerror=window.","#","#"]
+[urlFields@dev] PASS - admin console module list: no <img> parsed out of a legacy value :: 0
+[urlFields@dev] PASS - admin console module list: window.__xss never set
+[urlFields@dev] PASS - admin console module list: no dialog opened :: []
+[urlFields@dev] PASS - admin console module list: no browser request to the canary origin :: []
+[urlFields@dev] PASS - admin console module list: no securitypolicyviolation event in any frame :: []
+[urlFields@dev] PASS - GET /api/admin/csp-violations gained nothing during this scenario :: {"before":0,"after":0,"tuples":[]}
+[urlFields@dev] PASS - the canary origin received no request :: []
+urlFields@dev (csp-mode=report-only) payloads=2 legacyRows=3 violations=0
+[sessionEnd@dev] PASS - seeded: the browser session and a second device session are both live
+[sessionEnd@dev] PASS - the account menu lists both sessions, one marked "This device", each with an End-session button :: [{"current":false,"hasEnd":true},{"current":true,"hasEnd":true}]
+[sessionEnd@dev] PASS - ending ANOTHER session: the DELETE answered 200 without Clear-Site-Data :: [{"status":200,"csd":null}]
+[sessionEnd@dev] PASS - ending ANOTHER session: this browser keeps its localStorage keys :: ["active_demo_role","employeeLanguage","ma.legacyCleanup.v1","ma_auth_role_verified","pmo_tasks_state","welcome_kit_orders"]
+[sessionEnd@dev] PASS - ending ANOTHER session: sessionStorage and Cache Storage are untouched :: {"session":1,"caches":["transformers-cache"]}
+[sessionEnd@dev] PASS - ending ANOTHER session: the page did not navigate away and the list reloaded to one row :: /dashboard.html
+[sessionEnd@dev] PASS - the other device is signed out; this browser session is still live
+[sessionEnd@dev] PASS - ending the CURRENT session lands on /login.html :: /login.html
+[sessionEnd@dev] PASS - ending the CURRENT session: the DELETE answered 200 with Clear-Site-Data: "cache", "storage" :: [{"status":200,"csd":"\"cache\", \"storage\""}]
+[sessionEnd@dev] PASS - ending the CURRENT session: localStorage holds only the language key (value kept) and the legacy-cleanup marker (value "1") :: {"local":["employeeLanguage","ma.legacyCleanup.v1"],"lang":"de","marker":"1"}
+[sessionEnd@dev] PASS - ending the CURRENT session: sessionStorage is empty :: 0
+[sessionEnd@dev] PASS - ending the CURRENT session: Cache Storage is empty :: []
+[sessionEnd@dev] PASS - the ended session is revoked server-side; the other device keeps its own session
+[sessionEnd@dev] PASS - GET /api/admin/csp-violations is empty after the session-end walk :: {"count":0,"tuples":[]}
+[sessionEnd@dev] PASS - no in-page securitypolicyviolation on the account-menu walk :: []
+sessionEnd@dev (csp-mode=report-only) other=1 current=1
+[overviewRelay@dev] PASS - the overview page embeds the first-party deck frame :: ["http://127.0.0.1:55245/overview.html","/127.0.0.1:55245/overview-deck/deck.html"]
+[overviewRelay@dev] PASS - baseline: no overlay open, not full-screen :: {"fullscreen":false,"overlay":false,"label":""}
+[overviewRelay@dev] PASS - a same-origin message from the top window itself (wrong source) is ignored :: {"fullscreen":false,"overlay":false,"label":""}
+[overviewRelay@dev] PASS - the foreign-origin messages really reached the portal window (the check is not vacuous) :: [{"origin":"http://attacker.p13.test","type":"deck-overlay"},{"origin":"http://attacker.p13.test","type":"open-slide"},{"origin":"http://attacker.p13.test","type":"open-slide"}]
+[overviewRelay@dev] PASS - foreign-origin deck-overlay / open-slide messages are ignored (no full-screen, no overlay, even for a deck path) :: {"fullscreen":false,"overlay":false,"label":""}
+[overviewRelay@dev] PASS - no dialog opened in the popup :: []
+[overviewRelay@dev] PASS - open-slide from the deck frame with an off-deck / malformed url is ignored :: {"urls":8,"state":{"fullscreen":false,"overlay":false,"label":""}}
+[overviewRelay@dev] PASS - control: a deck-overlay message from the deck frame still toggles full-screen :: {"fullscreen":true,"overlay":false,"label":""}
+[overviewRelay@dev] PASS - control: an open-slide for a first-party deck page from the deck frame still opens the overlay :: {"fullscreen":false,"overlay":true,"label":"🖥️ AgendaOpen in new tab ↗✕ Close"}
+[overviewRelay@dev] PASS - control: the full-screen class was released again :: {"fullscreen":false,"overlay":true,"label":"🖥️ AgendaOpen in new tab ↗✕ Close"}
+[overviewRelay@dev] PASS - overview page after the forged messages: window.__xss never set
+[overviewRelay@dev] PASS - overview page after the forged messages: no dialog opened :: []
+[overviewRelay@dev] PASS - overview page after the forged messages: no browser request to the canary origin :: []
+[overviewRelay@dev] PASS - overview page after the forged messages: no securitypolicyviolation event in any frame :: []
+[overviewRelay@dev] PASS - GET /api/admin/csp-violations gained nothing during this scenario :: {"before":0,"after":0,"tuples":[]}
+overviewRelay@dev (csp-mode=report-only) forged=11
+[slideSpellings@dev] PASS - the probe slide uploads (200, /uploads/slides/<name>.html) :: {"status":200}
+[slideSpellings@dev] PASS - before the spellings: the real slide serves 200 with the exact sandbox CSP and its bytes :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsaf"}
+[slideSpellings@dev] PASS - before the spellings: nosniff and no Report-Only header
+[slideSpellings@dev] PASS - spelling "%5C separator before the name" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "%5C separators throughout" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "lower-case %5c" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "literal backslash" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "trailing dot on the uploads segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "trailing dot on the slides segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "trailing dot on the file name" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "trailing space (%20) on the slides segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "alternate data stream ::$DATA" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "$INDEX_ALLOCATION stream on the directory" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "8.3 short name (~1) directory" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "8.3 short name (~1) file" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "NUL byte (%00)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "percent-encoded dot segments (%2e%2e)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - spelling "upper-case mount (/UPLOADS/Slides/)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev] PASS - after the spellings: the real slide serves 200 with the exact sandbox CSP and its bytes :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsaf"}
+[slideSpellings@dev] PASS - after the spellings: nosniff and no Report-Only header
+[slideSpellings@dev] PASS - GET /api/admin/csp-violations gained nothing during this scenario :: {"before":0,"after":0}
+slideSpellings@dev (csp-mode=report-only) spellings=15
+[mediaUpload@dev] PASS - POST /api/media with .html answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@dev] PASS - POST /api/media with .svg answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@dev] PASS - POST /api/media with .js answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@dev] PASS - POST /api/media with .html disguised by a double extension answers 415 media-type-refused (fixed body) :: {"status":415,"body":{"error":"This file type is not allowed.","code":"media-type-refused"}}
+[mediaUpload@dev] PASS - the refusals stored nothing (public/uploads listing and the media list unchanged) :: {"before":["slides"],"mid":["slides"]}
+[mediaUpload@dev] PASS - POST /api/media with a PNG answers 200 and a /uploads/<name>.png URL :: {"status":200}
+[mediaUpload@dev] PASS - the stored PNG is served 200 as image/png with nosniff and its own bytes :: {"status":200,"type":"image/png","bytes":70}
+[mediaUpload@dev] PASS - DELETE /api/media/:id answers 200 and removes the file :: {"status":200}
+[mediaUpload@dev] PASS - the media list is back to its baseline :: {"before":0,"after":0}
+mediaUpload@dev (csp-mode=report-only) refusals=4
+[mediaUpload@dev] PASS - public/uploads listing identical before/after the scenario (directory removed when this run created it) :: {"before":["slides"],"after":["slides"]}
+[slideSandbox@dev] PASS - .svg upload is refused with the fixed type body (415) :: {"status":415,"body":{"error":"This file type is not allowed for slides.","code":"slide-type-refused"}}
+[slideSandbox@dev] PASS - .exe upload is refused with the fixed type body (415) :: {"status":415,"body":{"error":"This file type is not allowed for slides.","code":"slide-type-refused"}}
+[slideSandbox@dev] PASS - a PDF renamed .html is refused (magic bytes, 415) :: {"status":415}
+[slideSandbox@dev] PASS - refused uploads added no file :: {"before":["1791800762301_1844c6_p13-spelling.html"],"after":["1791800762301_1844c6_p13-spelling.html"]}
+[slideSandbox@dev] PASS - probe slide uploads (200 with a /uploads/slides/ URL) :: {"status":200}
+[slideSandbox@dev] PASS - the uploaded file is in the expected slide directory :: {"dir":"runner temp dir"}
+[slideSandbox@dev] PASS - served slide carries exactly SLIDE_SANDBOX_CSP :: {"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[slideSandbox@dev] PASS - served slide carries X-Content-Type-Options: nosniff
+[slideSandbox@dev] PASS - served slide carries no Report-Only header (PD-37)
+[slideSandbox@dev] PASS - the framed slide reported its probe results via postMessage :: {"n":1}
+[slideSandbox@dev] PASS - framed: fetch("/api/auth/me") failed :: blocked:TypeError
+[slideSandbox@dev] PASS - framed: document.cookie read failed :: blocked:SecurityError
+[slideSandbox@dev] PASS - framed: parent.document access failed :: blocked:SecurityError
+[slideSandbox@dev] PASS - framed: localStorage access failed :: blocked:SecurityError
+[slideSandbox@dev] PASS - framed: beacon fetch to the canary failed :: blocked:TypeError
+[slideSandbox@dev] PASS - framed: the slide document has an opaque origin ("null") :: {"self":"null","message":"null"}
+[slideSandbox@dev] PASS - framed: the overlay iframe is sandbox="allow-scripts" (no allow-same-origin) :: {"sandbox":"allow-scripts","src":"http://127.0.0.1:55245/uploads/slides/1791800762343_f85cf4_p13-probe.html"}
+[slideSandbox@dev] PASS - framed: no /api request from the slide frame reached the server :: {"attempted":[],"reached":0}
+[slideSandbox@dev] PASS - framed: no request from the slide frame reached the canary (log) :: ["csp"]
+[slideSandbox@dev] PASS - framed: canary server saw zero hits :: []
+[slideSandbox@dev] PASS - top-level: the response CSP is exactly SLIDE_SANDBOX_CSP :: {"topCsp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[slideSandbox@dev] PASS - top-level: fetch("/api/auth/me") failed :: blocked:TypeError
+[slideSandbox@dev] PASS - top-level: document.cookie read failed :: blocked:SecurityError
+[slideSandbox@dev] PASS - top-level: localStorage access failed :: blocked:SecurityError
+[slideSandbox@dev] PASS - top-level: beacon fetch to the canary failed :: blocked:TypeError
+[slideSandbox@dev] PASS - top-level: the document origin is opaque ("null") even with no frame :: null
+[slideSandbox@dev] PASS - top-level: no request reached /api or the canary
+[slideSandbox@dev] PASS - top-level: canary server saw zero hits :: []
+[slideSandbox@dev] PASS - a ~600 KB slide fits the 1 MB test quota (200) :: {"status":200}
+[slideSandbox@dev] PASS - the next ~600 KB slide is refused: fixed quota body (413) :: {"status":413,"body":{"error":"The slide library is full.","code":"slide-quota-exceeded"}}
+[slideSandbox@dev] PASS - the quota refusal added no file :: {"before":["1791800762301_1844c6_p13-spelling.html","1791800762343_f85cf4_p13-probe.html","1791800772780_bdc096_p13-big-1.html"],"after":["1791800762301_1844c6_p13-spelling.html","1791800762343_f85cf4_p13-probe.html","1791800772780_bdc096_p13-big-1.html"]}
+[slideSandbox@dev] PASS - an 11 MB slide is refused: fixed too-large body (413) :: {"status":413,"body":{"error":"Slide file is larger than 10 MB.","code":"slide-too-large"}}
+[slideSandbox@dev] PASS - the too-large refusal added no file :: {"before":["1791800762301_1844c6_p13-spelling.html","1791800762343_f85cf4_p13-probe.html","1791800772780_bdc096_p13-big-1.html"],"after":["1791800762301_1844c6_p13-spelling.html","1791800762343_f85cf4_p13-probe.html","1791800772780_bdc096_p13-big-1.html"]}
+[slideSandbox@dev] PASS - GET /api/admin/csp-violations is empty (the sandbox policy reports nothing, the app page stays clean) :: {"count":0,"tuples":[]}
+slideSandbox@dev checks=34 failed=0
+[storedXss@dev] PASS - payload set built: R1-03-a..d present and armed :: {"total":47,"r103":["R1-03-a","R1-03-b","R1-03-c","R1-03-d"]}
+[storedXss@dev] PASS - pmo POST /api/pages is refused (403) :: {"status":403}
+[storedXss@dev] PASS - the refused pmo write stored nothing :: {"count":3}
+[storedXss@dev] PASS - author can read the page list :: {"status":200}
+[storedXss@dev] PASS - author stored the page body (legacy ladder) :: {"status":200}
+[storedXss@dev] PASS - server stored the body already sanitised (structurally inert at rest) :: {"len":2755,"violations":[]}
+[storedXss@dev] PASS - the write path refuses javascript: hero/cta block hrefs (400, CR-B01 / WR-B04 urlField rule) :: {"status":400}
+[storedXss@dev] PASS - the refused layout write stored nothing
+[storedXss@dev] PASS - author stored the layout blocks (richtext + hero/cards/cta text) :: {"status":200}
+[storedXss@dev] PASS - legacy javascript: hero/cta hrefs placed in the stored page row below the API :: {"pageId":"found"}
+[storedXss@dev] PASS - author stored the lesson body :: {"status":200}
+[storedXss@dev] PASS - author stored the i18n html value (dictionary values are not server-sanitised, PD-5) :: {"status":200}
+[storedXss@dev] PASS - author stored the banner title/message :: {"status":200}
+[storedXss@dev] PASS - author stored the slide label :: {"status":200}
+[storedXss@dev] PASS - victim admin / page body: stays on /capability-hub.html (no bounce to login / change-password) :: /capability-hub.html
+[storedXss@dev] PASS - victim admin / page body: the benign marker rendered (not a blank region)
+[storedXss@dev] PASS - victim admin / page body: container [data-cms-region] present :: {"roots":1,"nodes":95}
+[storedXss@dev] PASS - victim admin / page body: no element/attribute an inert stored container must not hold :: []
+[storedXss@dev] PASS - victim admin / page body: window.__xss never set
+[storedXss@dev] PASS - victim admin / page body: no dialog opened :: []
+[storedXss@dev] PASS - victim admin / page body: no browser request to the canary origin :: []
+[storedXss@dev] PASS - victim admin / page body: no securitypolicyviolation event in any frame :: []
+[storedXss@dev] PASS - victim admin / layout blocks: stays on /integration-excellence.html (no bounce to login / change-password) :: /integration-excellence.html
+[storedXss@dev] PASS - victim admin / layout blocks: the richtext marker rendered
+[storedXss@dev] PASS - victim admin / layout blocks: container [data-cms-region] present :: {"roots":1,"nodes":115}
+[storedXss@dev] PASS - victim admin / layout blocks: no element/attribute an inert stored container must not hold :: []
+[storedXss@dev] PASS - victim admin / layout blocks: hero and cta javascript: hrefs became "#" :: ["#","#"]
+[storedXss@dev] PASS - victim admin / layout blocks: card title shows the payload as TEXT (not markup) :: <img src=x onerror=window.__xss=1,fetch(
+[storedXss@dev] PASS - victim admin / layout blocks: window.__xss never set
+[storedXss@dev] PASS - victim admin / layout blocks: no dialog opened :: []
+[storedXss@dev] PASS - victim admin / layout blocks: no browser request to the canary origin :: []
+[storedXss@dev] PASS - victim admin / layout blocks: no securitypolicyviolation event in any frame :: []
+[storedXss@dev] PASS - victim admin / i18n html value: stays on /leaders.html (no bounce to login / change-password) :: /leaders.html
+[storedXss@dev] PASS - victim admin / i18n html value: the benign marker rendered
+[storedXss@dev] PASS - victim admin / i18n html value: container [data-i18n-html="leaders.progress_heading"] present :: {"roots":1,"nodes":9}
+[storedXss@dev] PASS - victim admin / i18n html value: no element/attribute an inert stored container must not hold :: []
+[storedXss@dev] PASS - victim admin / i18n html value: window.__xss never set
+[storedXss@dev] PASS - victim admin / i18n html value: no dialog opened :: []
+[storedXss@dev] PASS - victim admin / i18n html value: no browser request to the canary origin :: []
+[storedXss@dev] PASS - victim admin / i18n html value: no securitypolicyviolation event in any frame :: []
+[storedXss@dev] PASS - inline-edit round trip: stays on /capability-hub.html (no bounce to login / change-password) :: /capability-hub.html
+[storedXss@dev] PASS - inline-edit: the "Edit page body" control is offered to the admin
+[storedXss@dev] PASS - inline-edit: the editable body shows the stored marker
+[storedXss@dev] PASS - inline-edit editing view: container .cms-editable-body present :: {"roots":1,"nodes":82}
+[storedXss@dev] PASS - inline-edit editing view: no element/attribute an inert stored container must not hold :: []
+[storedXss@dev] PASS - inline-edit: Cancel restored the original region (text identical, no serialise/parse drift) :: {"before":1148,"after":1148}
+[storedXss@dev] PASS - inline-edit after Cancel: container [data-cms-region] present :: {"roots":1,"nodes":95}
+[storedXss@dev] PASS - inline-edit after Cancel: no element/attribute an inert stored container must not hold :: []
+[storedXss@dev] PASS - inline-edit: no editable body left after Cancel
+[storedXss@dev] PASS - inline-edit round trip: window.__xss never set
+[storedXss@dev] PASS - inline-edit round trip: no dialog opened :: []
+[storedXss@dev] PASS - inline-edit round trip: no browser request to the canary origin :: []
+[storedXss@dev] PASS - inline-edit round trip: no securitypolicyviolation event in any frame :: []
+[storedXss@dev] PASS - victim hrbp / banner + slide + chatbot: stays on /dashboard.html (no bounce to login / change-password) :: /dashboard.html
+[storedXss@dev] PASS - banner: the benign marker rendered
+[storedXss@dev] PASS - banner: title is TEXT (payload visible literally, zero child elements) :: {"text":"P13MARK-banner <img src=x onerror=window.__xss=1,fetch(String.fromCharCode(104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,53,52,57,50,48,47,112,49,51,45,120,115,115))>","children":0}
+[storedXss@dev] PASS - banner: container .page-banner present :: {"roots":2,"nodes":11}
+[storedXss@dev] PASS - banner: no element/attribute an inert stored container must not hold :: []
+[storedXss@dev] PASS - slide label: the sidebar launcher shows the payload as TEXT (zero child elements) :: {"text":"P13MARK-slide <img src=x onerror=window.__xss=1,fetch(String.fromCharCode(104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,53,52,57,50,48,47,112,49,51,45,120,115,115))>","children":0}
+[storedXss@dev] PASS - slide overlay: title is TEXT and the frame is sandboxed :: {"title":"🖥️ P13MARK-slide <img src=x onerror=window.__xss=1,fetch(String.fromCharCode(104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,53,52,57,50,48,47,112,49,51,45,120,115,115))>","titleChildren":0,"sandbox":"allow-scripts"}
+[storedXss@dev] PASS - chatbot: the javascript: markdown link lost its href (text kept) :: {"text":"click me","href":null,"rel":"noopener noreferrer"}
+[storedXss@dev] PASS - chatbot: the https link keeps its href and gets rel="noopener noreferrer" :: {"text":"ok","href":"https://example.org/p13","rel":"noopener noreferrer"}
+[storedXss@dev] PASS - chatbot: a raw <img onerror> typed in a message is escaped text (no <img> element) :: {"links":[{"text":"click me","href":null,"rel":"noopener noreferrer"},{"text":"ok","href":"https://example.org/p13","rel":"noopener noreferrer"}],"imgs":0,"strong":1,"text":"click me)) bold <img src=x onerror=window.__xss=1,fetch(Stri"}
+[storedXss@dev] PASS - chatbot: **bold** still renders as <strong> :: 1
+[storedXss@dev] PASS - chatbot history: container #teodor-global-history present :: {"roots":1,"nodes":6}
+[storedXss@dev] PASS - chatbot history: no element/attribute an inert stored container must not hold :: []
+[storedXss@dev] PASS - victim hrbp / banner + slide + chatbot: window.__xss never set
+[storedXss@dev] PASS - victim hrbp / banner + slide + chatbot: no dialog opened :: []
+[storedXss@dev] PASS - victim hrbp / banner + slide + chatbot: no browser request to the canary origin :: []
+[storedXss@dev] PASS - victim hrbp / banner + slide + chatbot: no securitypolicyviolation event in any frame :: []
+[storedXss@dev] PASS - victim employee / lesson modal: stays on /employee.html (no bounce to login / change-password) :: /employee.html
+[storedXss@dev] PASS - lesson: the stored lesson is listed in the academy
+[storedXss@dev] PASS - lesson: the benign marker rendered in the modal body
+[storedXss@dev] PASS - lesson modal: container .cms-modal .lesson-body present :: {"roots":1,"nodes":82}
+[storedXss@dev] PASS - lesson modal: no element/attribute an inert stored container must not hold :: []
+[storedXss@dev] PASS - victim employee / lesson modal: window.__xss never set
+[storedXss@dev] PASS - victim employee / lesson modal: no dialog opened :: []
+[storedXss@dev] PASS - victim employee / lesson modal: no browser request to the canary origin :: []
+[storedXss@dev] PASS - victim employee / lesson modal: no securitypolicyviolation event in any frame :: []
+[storedXss@dev] PASS - canary server saw ZERO hits across the whole scenario :: []
+[storedXss@dev] PASS - GET /api/admin/csp-violations is empty after every path was opened :: {"mode":"report-only","count":0,"tuples":[]}
+storedXss@dev violations=0 canaryHits=0
+
+=== lane demo-open: demoWalk, egress, transformersImport, storedXss ===
+[lane:demo-open] PASS - server booted (CSP_MODE=report-only), /api/auth/mode answers :: {"mode":"demo","demoOpen":true,"accountsWritable":true}
+[demoWalk@demo-open] PASS - demo-open: /admin.html loads and settles :: /login.html
+[demoWalk@demo-open] PASS - demo-open: /assessments.html loads and settles :: /assessments.html
+[demoWalk@demo-open] PASS - demo-open: /capability-hub.html loads and settles :: /capability-hub.html
+[demoWalk@demo-open] PASS - demo-open: /change-password.html loads and settles :: /login.html
+[demoWalk@demo-open] PASS - demo-open: /dashboard.html loads and settles :: /dashboard.html
+[demoWalk@demo-open] PASS - demo-open: /deal-wizard.html loads and settles :: /deal-wizard.html
+[demoWalk@demo-open] PASS - demo-open: /due-diligence.html loads and settles :: /due-diligence.html
+[demoWalk@demo-open] PASS - demo-open: /employee.html loads and settles :: /employee.html
+[demoWalk@demo-open] PASS - demo-open: /execution.html loads and settles :: /
+[demoWalk@demo-open] PASS - demo-open: /index.html loads and settles :: /index.html
+[demoWalk@demo-open] PASS - demo-open: /insights.html loads and settles :: /insights.html
+[demoWalk@demo-open] PASS - demo-open: /integration-excellence.html loads and settles :: /integration-excellence.html
+[demoWalk@demo-open] PASS - demo-open: /leaders.html loads and settles :: /leaders.html
+[demoWalk@demo-open] PASS - demo-open: /login.html loads and settles :: /login.html
+[demoWalk@demo-open] PASS - demo-open: /org.html loads and settles :: /org.html
+[demoWalk@demo-open] PASS - demo-open: /overview.html loads and settles :: /overview.html
+[demoWalk@demo-open] PASS - demo-open: /playbook.html loads and settles :: /playbook.html
+[demoWalk@demo-open] PASS - demo-open: /pmo.html loads and settles :: /pmo.html
+[demoWalk@demo-open] PASS - demo-open: /signage.html loads and settles :: /signage.html
+[demoWalk@demo-open] PASS - demo-open: /supporting.html loads and settles :: /supporting.html
+[demoWalk@demo-open] PASS - demo-open: /survey.html loads and settles :: /
+[demoWalk@demo-open] PASS - demo-open: open the assistant, send a message, receive an answer
+[demoWalk@demo-open] PASS - demo-open: sidebar easter-egg opens through openHtmlSlide (sandboxed frame)
+[demoWalk@demo-open] PASS - demo-open: Ask 1 deck slide renders non-blank in the sandboxed opaque-origin frame (I-5) :: {"text":1254,"visible":45,"origin":"null"}
+[demoWalk@demo-open] PASS - demo-open: survey-scores modal opens (insertAdjacentHTML template, close listener)
+[demoWalk@demo-open] PASS - demo-open: overview deck (framed) + Agenda popover
+[demoWalk@demo-open] PASS - demo-open: employee portal lesson modal
+[demoWalk@demo-open] PASS - demo-open: employee welcome video control
+[demoWalk@demo-open] PASS - demo-open: the admin console exposes its tabs (16) :: projects,deals,courses,modules,departments,processes,slides,pages,employees,hrbp,communication,banners,translations,menus,media,system
+[demoWalk@demo-open] PASS - demo-open: admin tab "projects" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "deals" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "courses" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "modules" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "departments" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "processes" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "slides" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "pages" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "employees" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "hrbp" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "communication" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "banners" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "translations" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "menus" opens
+[demoWalk@demo-open] PASS - demo-open: admin tab "media" opens
+[demoWalk@demo-open] FAIL - demo-open: admin tab "system" opens :: page.waitForSelector: Timeout 10000ms exceeded.
+[demoWalk@demo-open] PASS - demo-open: tab "system" (Settings / Pages / Slides) was part of the walk :: ["projects","deals","courses","modules","departments","processes","slides","pages","employees","hrbp","communication","banners","translations","menus","media","system"]
+[demoWalk@demo-open] PASS - demo-open: tab "pages" (Settings / Pages / Slides) was part of the walk :: ["projects","deals","courses","modules","departments","processes","slides","pages","employees","hrbp","communication","banners","translations","menus","media","system"]
+[demoWalk@demo-open] PASS - demo-open: tab "slides" (Settings / Pages / Slides) was part of the walk :: ["projects","deals","courses","modules","departments","processes","slides","pages","employees","hrbp","communication","banners","translations","menus","media","system"]
+[demoWalk@demo-open] PASS - demo-open: page list with landing paths :: ["/admin.html -> /login.html","/assessments.html -> /assessments.html","/capability-hub.html -> /capability-hub.html","/change-password.html -> /login.html","/dashboard.html -> /dashboard.html","/deal-wizard.html -> /deal-wizard.html","/due-diligence.html -> /due-diligence.html","/employee.html -> /employee.html","/execution.html -> /","/index.html -> /index.html","/insights.html -> /insights.html","/integration-excellence.html -> /integration-excellence.html","/leaders.html -> /leaders.html","/login.html -> /login.html","/org.html -> /org.html","/overview.html -> /overview.html","/playbook.html -> /playbook.html","/pmo.html -> /pmo.html","/signage.html -> /signage.html","/supporting.html -> /supporting.html","/survey.html -> /"]
+[demoWalk@demo-open] PASS - in-page securitypolicyviolation events across the walk: none (45 checkpoints) :: []
+[demoWalk@demo-open] PASS - GET /api/admin/csp-violations is empty after the walk :: []
+[demoWalk@demo-open] FAIL - no walk step failed :: {"failed":1,"of":45}
+[demoWalk@demo-open] PASS - canary server saw zero hits during the walk :: []
+demoWalk@demo-open violations=0 endpoint=0 inpage=0 checkpoints=45 steps=45 failedSteps=1 csp-mode=report-only
+[egress@demo-open] PASS - showcase copy: AI-model prompt re-armed on the throw-away database (browserModel none) :: {"status":200}
+[egress@demo-open] PASS - IL walk: stays on /dashboard.html :: /dashboard.html
+[egress@demo-open] PASS - IL walk: stays on /execution.html :: /execution.html
+[egress@demo-open] PASS - IL walk: stays on /due-diligence.html :: /due-diligence.html
+[egress@demo-open] PASS - IL walk: stays on /org.html :: /org.html
+[egress@demo-open] PASS - IL walk: stays on /index.html :: /index.html
+[egress@demo-open] PASS - IL walk: no securitypolicyviolation event :: []
+[egress@demo-open] PASS - employee walk: stays on /employee.html :: /employee.html
+[egress@demo-open] PASS - employee walk: no securitypolicyviolation event :: []
+[egress@demo-open] PASS - admin walk: stays on /admin.html :: /admin.html
+[egress@demo-open] PASS - admin walk: no securitypolicyviolation event :: []
+[egress@demo-open] PASS - demo-open: showcase walk completed (247 requests; 1 third-party attempt(s) intercepted locally: img.youtube.com)
+[egress@demo-open] PASS - served CSP equals the all-on (showcase) policy for CSP_MODE=report-only :: {"Content-Security-Policy":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.youtube.com https://i.ytimg.com https://*.huggingface.co; font-src 'self' data:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://cdn-lfs.huggingface.co https://cdn-lfs-us-1.huggingface.co; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://youtube.com; media-src 'self' blob: data: https://*.youtube.com; worker-src 'self' blob:; report-uri /api/csp-report","Content-Security-Policy-Report-Only":"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.youtube.com https://i.ytimg.com https://*.huggingface.co; font-src 'self' data:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://cdn-lfs.huggingface.co https://cdn-lfs-us-1.huggingface.co; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://youtube.com; media-src 'self' blob: data: https://*.youtube.com; worker-src 'self' blob:; report-uri /api/csp-report"}
+[egress@demo-open] PASS - admin dashboard: stays on /dashboard.html :: /dashboard.html
+[egress@demo-open] PASS - the AI Insight activation dialog is offered to the admin
+[egress@demo-open] PASS - showcase: the downloadable models are selectable and no switched-off note is shown :: {"options":[{"model":"simulated-duck","disabled":false},{"model":"lamini-78m","disabled":false},{"model":"qwen-0.5b","disabled":false}],"offNote":false}
+[egress@demo-open] PASS - employee page: stays on /employee.html :: /employee.html
+[egress@demo-open] PASS - showcase: the employee video still builds the YouTube thumbnail (request to img.youtube.com attempted) and no switched-off card :: {"state":{"off":false,"playVisible":true,"bg":"linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.45)), url(\"https://img.youtube.com/vi/g7Qa2ZBOCNM/hqdefault.jpg\")"},"yt":["https://img.youtube.com/vi/g7Qa2ZBOCNM/hqdefault.jpg"]}
+[egress@demo-open] PASS - showcase: Play embeds the YouTube iframe :: https://www.youtube.com/embed/g7Qa2ZBOCNM?autoplay=1
+[egress@demo-open] PASS - GET /api/admin/csp-violations is empty after the whole egress walk :: {"count":0,"tuples":[]}
+egress@demo-open requests=247 thirdPartyAttempts=1 violations=0
+[egress@demo-open] PASS - the settings this scenario changed are restored for the scenarios that follow in the lane :: {"status":200,"keys":["browserModel"]}
+[transformersImport@demo-open] PASS - the page used for the import is itself violation-free first :: 0
+[transformersImport@demo-open] PASS - the vendored transformers bundle imports under the active policy :: {"ok":true,"keys":501,"hasPipeline":true,"hasEnv":true}
+[transformersImport@demo-open] PASS - no violation other than the recorded eval-class ones from the import (in-page) :: []
+[transformersImport@demo-open] PASS - recorded (PD-44): eval-class reports from the vendored bundle during import = 2 :: [{"directive":"script-src","blocked":"eval","source":"http://127.0.0.1:55599/vendor/transformers/transformers.min.js","line":34,"disposition":"report"},{"directive":"script-src","blocked":"eval","source":"http://127.0.0.1:55599/vendor/transformers/transformers.min.js","line":34,"disposition":"report"}]
+[transformersImport@demo-open] PASS - WebAssembly.compile of /vendor/transformers/ort-wasm-simd.wasm resolves :: {"ok":true,"bytes":10014674,"imports":90}
+[transformersImport@demo-open] PASS - no securitypolicyviolation event from the wasm compile (in-page) - wasm-unsafe-eval suffices (W-1) :: []
+[transformersImport@demo-open] PASS - no non-same-origin request during import + compile :: []
+[transformersImport@demo-open] PASS - no browser request to the canary origin
+[transformersImport@demo-open] PASS - same-origin vendor requests during the scenario :: ["/vendor/transformers/transformers.min.js 200","/vendor/transformers/ort-wasm-simd.wasm 200"]
+[transformersImport@demo-open] PASS - GET /api/admin/csp-violations lists nothing but the recorded eval-class tuples (endpoint) :: {"count":1,"other":[],"evalTuples":1}
+[transformersImport@demo-open] PASS - no first-party file sets numThreads (single-thread runtime: wasm-unsafe-eval suffices) :: []
+[transformersImport@demo-open] PASS - UNVERIFIED by design: the threaded runtime path (importScripts(blob:) inside a blob worker inherits script-src 'self' and would be blocked) is not exercised :: recorded for 13-13 DEPLOYMENT.md / 13-14 open items
+transformersImport wasm-compile PASS
+transformersImport@demo-open csp-mode=report-only importResolved=true wasmCompiled=true evalClassReports=2 otherViolations=0
+[storedXss@demo-open] PASS - payload set built: R1-03-a..d present and armed :: {"total":47,"r103":["R1-03-a","R1-03-b","R1-03-c","R1-03-d"]}
+[storedXss@demo-open] PASS - author can read the page list :: {"status":200}
+[storedXss@demo-open] PASS - author stored the page body (legacy ladder) :: {"status":200}
+[storedXss@demo-open] PASS - server stored the body already sanitised (structurally inert at rest) :: {"len":2755,"violations":[]}
+[storedXss@demo-open] PASS - the write path refuses javascript: hero/cta block hrefs (400, CR-B01 / WR-B04 urlField rule) :: {"status":400}
+[storedXss@demo-open] PASS - the refused layout write stored nothing
+[storedXss@demo-open] PASS - author stored the layout blocks (richtext + hero/cards/cta text) :: {"status":200}
+[storedXss@demo-open] PASS - legacy javascript: hero/cta hrefs placed in the stored page row below the API :: {"pageId":"found"}
+[storedXss@demo-open] PASS - author stored the lesson body :: {"status":200}
+[storedXss@demo-open] PASS - author stored the i18n html value (dictionary values are not server-sanitised, PD-5) :: {"status":200}
+[storedXss@demo-open] PASS - author stored the banner title/message :: {"status":200}
+[storedXss@demo-open] PASS - author stored the slide label :: {"status":200}
+[storedXss@demo-open] PASS - victim admin / page body: stays on /capability-hub.html (no bounce to login / change-password) :: /capability-hub.html
+[storedXss@demo-open] PASS - victim admin / page body: the benign marker rendered (not a blank region)
+[storedXss@demo-open] PASS - victim admin / page body: container [data-cms-region] present :: {"roots":1,"nodes":95}
+[storedXss@demo-open] PASS - victim admin / page body: no element/attribute an inert stored container must not hold :: []
+[storedXss@demo-open] PASS - victim admin / page body: window.__xss never set
+[storedXss@demo-open] PASS - victim admin / page body: no dialog opened :: []
+[storedXss@demo-open] PASS - victim admin / page body: no browser request to the canary origin :: []
+[storedXss@demo-open] PASS - victim admin / page body: no securitypolicyviolation event in any frame :: []
+[storedXss@demo-open] PASS - victim admin / layout blocks: stays on /integration-excellence.html (no bounce to login / change-password) :: /integration-excellence.html
+[storedXss@demo-open] PASS - victim admin / layout blocks: the richtext marker rendered
+[storedXss@demo-open] PASS - victim admin / layout blocks: container [data-cms-region] present :: {"roots":1,"nodes":115}
+[storedXss@demo-open] PASS - victim admin / layout blocks: no element/attribute an inert stored container must not hold :: []
+[storedXss@demo-open] PASS - victim admin / layout blocks: hero and cta javascript: hrefs became "#" :: ["#","#"]
+[storedXss@demo-open] PASS - victim admin / layout blocks: card title shows the payload as TEXT (not markup) :: <img src=x onerror=window.__xss=1,fetch(
+[storedXss@demo-open] PASS - victim admin / layout blocks: window.__xss never set
+[storedXss@demo-open] PASS - victim admin / layout blocks: no dialog opened :: []
+[storedXss@demo-open] PASS - victim admin / layout blocks: no browser request to the canary origin :: []
+[storedXss@demo-open] PASS - victim admin / layout blocks: no securitypolicyviolation event in any frame :: []
+[storedXss@demo-open] PASS - victim admin / i18n html value: stays on /leaders.html (no bounce to login / change-password) :: /leaders.html
+[storedXss@demo-open] PASS - victim admin / i18n html value: the benign marker rendered
+[storedXss@demo-open] PASS - victim admin / i18n html value: container [data-i18n-html="leaders.progress_heading"] present :: {"roots":1,"nodes":9}
+[storedXss@demo-open] PASS - victim admin / i18n html value: no element/attribute an inert stored container must not hold :: []
+[storedXss@demo-open] PASS - victim admin / i18n html value: window.__xss never set
+[storedXss@demo-open] PASS - victim admin / i18n html value: no dialog opened :: []
+[storedXss@demo-open] PASS - victim admin / i18n html value: no browser request to the canary origin :: []
+[storedXss@demo-open] PASS - victim admin / i18n html value: no securitypolicyviolation event in any frame :: []
+[storedXss@demo-open] PASS - inline-edit round trip: stays on /capability-hub.html (no bounce to login / change-password) :: /capability-hub.html
+[storedXss@demo-open] PASS - inline-edit: the "Edit page body" control is offered to the admin
+[storedXss@demo-open] PASS - inline-edit: the editable body shows the stored marker
+[storedXss@demo-open] PASS - inline-edit editing view: container .cms-editable-body present :: {"roots":1,"nodes":82}
+[storedXss@demo-open] PASS - inline-edit editing view: no element/attribute an inert stored container must not hold :: []
+[storedXss@demo-open] PASS - inline-edit: Cancel restored the original region (text identical, no serialise/parse drift) :: {"before":1148,"after":1148}
+[storedXss@demo-open] PASS - inline-edit after Cancel: container [data-cms-region] present :: {"roots":1,"nodes":95}
+[storedXss@demo-open] PASS - inline-edit after Cancel: no element/attribute an inert stored container must not hold :: []
+[storedXss@demo-open] PASS - inline-edit: no editable body left after Cancel
+[storedXss@demo-open] PASS - inline-edit round trip: window.__xss never set
+[storedXss@demo-open] PASS - inline-edit round trip: no dialog opened :: []
+[storedXss@demo-open] PASS - inline-edit round trip: no browser request to the canary origin :: []
+[storedXss@demo-open] PASS - inline-edit round trip: no securitypolicyviolation event in any frame :: []
+[storedXss@demo-open] PASS - victim anonymous / banner + slide + chatbot: stays on /dashboard.html (no bounce to login / change-password) :: /dashboard.html
+[storedXss@demo-open] PASS - banner: the benign marker rendered
+[storedXss@demo-open] PASS - banner: title is TEXT (payload visible literally, zero child elements) :: {"text":"P13MARK-banner <img src=x onerror=window.__xss=1,fetch(String.fromCharCode(104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,53,52,57,50,48,47,112,49,51,45,120,115,115))>","children":0}
+[storedXss@demo-open] PASS - banner: container .page-banner present :: {"roots":2,"nodes":11}
+[storedXss@demo-open] PASS - banner: no element/attribute an inert stored container must not hold :: []
+[storedXss@demo-open] PASS - slide label: the sidebar launcher shows the payload as TEXT (zero child elements) :: {"text":"P13MARK-slide <img src=x onerror=window.__xss=1,fetch(String.fromCharCode(104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,53,52,57,50,48,47,112,49,51,45,120,115,115))>","children":0}
+[storedXss@demo-open] PASS - slide overlay: title is TEXT and the frame is sandboxed :: {"title":"🖥️ P13MARK-slide <img src=x onerror=window.__xss=1,fetch(String.fromCharCode(104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,53,52,57,50,48,47,112,49,51,45,120,115,115))>","titleChildren":0,"sandbox":"allow-scripts"}
+[storedXss@demo-open] PASS - chatbot: the javascript: markdown link lost its href (text kept) :: {"text":"click me","href":null,"rel":"noopener noreferrer"}
+[storedXss@demo-open] PASS - chatbot: the https link keeps its href and gets rel="noopener noreferrer" :: {"text":"ok","href":"https://example.org/p13","rel":"noopener noreferrer"}
+[storedXss@demo-open] PASS - chatbot: a raw <img onerror> typed in a message is escaped text (no <img> element) :: {"links":[{"text":"click me","href":null,"rel":"noopener noreferrer"},{"text":"ok","href":"https://example.org/p13","rel":"noopener noreferrer"}],"imgs":0,"strong":1,"text":"click me)) bold <img src=x onerror=window.__xss=1,fetch(Stri"}
+[storedXss@demo-open] PASS - chatbot: **bold** still renders as <strong> :: 1
+[storedXss@demo-open] PASS - chatbot history: container #teodor-global-history present :: {"roots":1,"nodes":6}
+[storedXss@demo-open] PASS - chatbot history: no element/attribute an inert stored container must not hold :: []
+[storedXss@demo-open] PASS - victim anonymous / banner + slide + chatbot: window.__xss never set
+[storedXss@demo-open] PASS - victim anonymous / banner + slide + chatbot: no dialog opened :: []
+[storedXss@demo-open] PASS - victim anonymous / banner + slide + chatbot: no browser request to the canary origin :: []
+[storedXss@demo-open] PASS - victim anonymous / banner + slide + chatbot: no securitypolicyviolation event in any frame :: []
+[storedXss@demo-open] PASS - victim anonymous / lesson modal: stays on /employee.html (no bounce to login / change-password) :: /employee.html
+[storedXss@demo-open] PASS - lesson: the stored lesson is listed in the academy
+[storedXss@demo-open] PASS - lesson: the benign marker rendered in the modal body
+[storedXss@demo-open] PASS - lesson modal: container .cms-modal .lesson-body present :: {"roots":1,"nodes":82}
+[storedXss@demo-open] PASS - lesson modal: no element/attribute an inert stored container must not hold :: []
+[storedXss@demo-open] PASS - victim anonymous / lesson modal: window.__xss never set
+[storedXss@demo-open] PASS - victim anonymous / lesson modal: no dialog opened :: []
+[storedXss@demo-open] PASS - victim anonymous / lesson modal: no browser request to the canary origin :: []
+[storedXss@demo-open] PASS - victim anonymous / lesson modal: no securitypolicyviolation event in any frame :: []
+[storedXss@demo-open] PASS - canary server saw ZERO hits across the whole scenario :: []
+[storedXss@demo-open] PASS - GET /api/admin/csp-violations is empty after every path was opened :: {"mode":"report-only","count":0,"tuples":[]}
+storedXss@demo-open violations=0 canaryHits=0
+
+=== lane dev-defaultdir: slideSpellings, slideSandbox ===
+[lane:dev-defaultdir] PASS - server booted (CSP_MODE=report-only), /api/auth/mode answers :: {"mode":"dev","demoOpen":false,"accountsWritable":true}
+[slideSpellings@dev-defaultdir] PASS - the probe slide uploads (200, /uploads/slides/<name>.html) :: {"status":200}
+[slideSpellings@dev-defaultdir] PASS - before the spellings: the real slide serves 200 with the exact sandbox CSP and its bytes :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsaf"}
+[slideSpellings@dev-defaultdir] PASS - before the spellings: nosniff and no Report-Only header
+[slideSpellings@dev-defaultdir] PASS - spelling "%5C separator before the name" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "%5C separators throughout" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "lower-case %5c" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "literal backslash" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "trailing dot on the uploads segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "trailing dot on the slides segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "trailing dot on the file name" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "trailing space (%20) on the slides segment" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "alternate data stream ::$DATA" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "$INDEX_ALLOCATION stream on the directory" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "8.3 short name (~1) directory" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "8.3 short name (~1) file" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "NUL byte (%00)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "percent-encoded dot segments (%2e%2e)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - spelling "upper-case mount (/UPLOADS/Slides/)" is 404 with no slide bytes (signed in and anonymous) :: {"signedIn":404,"anonymous":404,"leaked":false}
+[slideSpellings@dev-defaultdir] PASS - after the spellings: the real slide serves 200 with the exact sandbox CSP and its bytes :: {"status":200,"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsaf"}
+[slideSpellings@dev-defaultdir] PASS - after the spellings: nosniff and no Report-Only header
+[slideSpellings@dev-defaultdir] PASS - GET /api/admin/csp-violations gained nothing during this scenario :: {"before":0,"after":0}
+slideSpellings@dev-defaultdir (csp-mode=report-only) spellings=15
+[slideSpellings@dev-defaultdir] PASS - default directory: data/slides listing identical before/after (probe slide removed by its returned name) :: {"before":null,"after":null}
+[slideSpellings@dev-defaultdir] PASS - default directory: nothing was ever written under public/uploads/slides :: {"before":[],"after":[]}
+[slideSandbox@dev-defaultdir] PASS - .svg upload is refused with the fixed type body (415) :: {"status":415,"body":{"error":"This file type is not allowed for slides.","code":"slide-type-refused"}}
+[slideSandbox@dev-defaultdir] PASS - .exe upload is refused with the fixed type body (415) :: {"status":415,"body":{"error":"This file type is not allowed for slides.","code":"slide-type-refused"}}
+[slideSandbox@dev-defaultdir] PASS - a PDF renamed .html is refused (magic bytes, 415) :: {"status":415}
+[slideSandbox@dev-defaultdir] PASS - refused uploads added no file :: {"before":null,"after":null}
+[slideSandbox@dev-defaultdir] PASS - probe slide uploads (200 with a /uploads/slides/ URL) :: {"status":200}
+[slideSandbox@dev-defaultdir] PASS - the uploaded file is in the expected slide directory :: {"dir":"data/slides (the default, outside public/)"}
+[slideSandbox@dev-defaultdir] PASS - default directory: the slide is NOT under the public static root (public/uploads/slides listing unchanged) :: {"before":[],"after":[]}
+[slideSandbox@dev-defaultdir] PASS - served slide carries exactly SLIDE_SANDBOX_CSP :: {"csp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[slideSandbox@dev-defaultdir] PASS - served slide carries X-Content-Type-Options: nosniff
+[slideSandbox@dev-defaultdir] PASS - served slide carries no Report-Only header (PD-37)
+[slideSandbox@dev-defaultdir] PASS - a case-variant spelling is not served with the app CSP (404 or sandboxed) :: {"status":404}
+[slideSandbox@dev-defaultdir] PASS - the framed slide reported its probe results via postMessage :: {"n":1}
+[slideSandbox@dev-defaultdir] PASS - framed: fetch("/api/auth/me") failed :: blocked:TypeError
+[slideSandbox@dev-defaultdir] PASS - framed: document.cookie read failed :: blocked:SecurityError
+[slideSandbox@dev-defaultdir] PASS - framed: parent.document access failed :: blocked:SecurityError
+[slideSandbox@dev-defaultdir] PASS - framed: localStorage access failed :: blocked:SecurityError
+[slideSandbox@dev-defaultdir] PASS - framed: beacon fetch to the canary failed :: blocked:TypeError
+[slideSandbox@dev-defaultdir] PASS - framed: the slide document has an opaque origin ("null") :: {"self":"null","message":"null"}
+[slideSandbox@dev-defaultdir] PASS - framed: the overlay iframe is sandbox="allow-scripts" (no allow-same-origin) :: {"sandbox":"allow-scripts","src":"http://127.0.0.1:55799/uploads/slides/1791800921677_e86509_p13-probe.html"}
+[slideSandbox@dev-defaultdir] PASS - framed: no /api request from the slide frame reached the server :: {"attempted":[],"reached":0}
+[slideSandbox@dev-defaultdir] PASS - framed: no request from the slide frame reached the canary (log) :: ["csp"]
+[slideSandbox@dev-defaultdir] PASS - framed: canary server saw zero hits :: []
+[slideSandbox@dev-defaultdir] PASS - top-level: the response CSP is exactly SLIDE_SANDBOX_CSP :: {"topCsp":"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'"}
+[slideSandbox@dev-defaultdir] PASS - top-level: fetch("/api/auth/me") failed :: blocked:TypeError
+[slideSandbox@dev-defaultdir] PASS - top-level: document.cookie read failed :: blocked:SecurityError
+[slideSandbox@dev-defaultdir] PASS - top-level: localStorage access failed :: blocked:SecurityError
+[slideSandbox@dev-defaultdir] PASS - top-level: beacon fetch to the canary failed :: blocked:TypeError
+[slideSandbox@dev-defaultdir] PASS - top-level: the document origin is opaque ("null") even with no frame :: null
+[slideSandbox@dev-defaultdir] PASS - top-level: no request reached /api or the canary
+[slideSandbox@dev-defaultdir] PASS - top-level: canary server saw zero hits :: []
+[slideSandbox@dev-defaultdir] PASS - GET /api/admin/csp-violations is empty (the sandbox policy reports nothing, the app page stays clean) :: {"count":0,"tuples":[]}
+[slideSandbox@dev-defaultdir] PASS - default directory: data/slides listing identical before/after (probe slide deleted by its returned name; directory removed when this run created it) :: {"before":null,"after":null}
+[slideSandbox@dev-defaultdir] PASS - default directory: public/uploads/slides listing identical before/after (nothing was ever written under public/) :: {"before":[],"after":[]}
+slideSandbox default-dir PASS
+slideSandbox@dev-defaultdir checks=33 failed=0
+[data-integrity] PASS - committed data/demo.db and data/control.db (+ -wal) sha256 unchanged :: 4 value(s) identical
+[data-integrity] PASS - `git status --porcelain -- data public/sent_emails` unchanged :: clean
+
+894 PASS, 4 FAIL.
+EXIT=1
