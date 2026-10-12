@@ -545,6 +545,28 @@ app.use((req, res, next) => {
   return res.send(out.body);
 });
 
+// [security] D-14-01 / PD-7: when a dev/demo host (or a test) points the DEMO lane's
+// sent e-mails somewhere other than <repo>/public/sent_emails
+// (MA_DEMO_SENT_EMAILS_DIR), those files stay reachable at their legacy
+// /sent_emails/<id>.html URLs. Mounted immediately BEFORE the public static
+// handler so a name that exists under public/ (the tracked showcase e-mail, which
+// the `.html` terminal middleware above already served) still wins, and a name
+// that does not falls through to this mount. Never mounted in real-deal mode,
+// where the demo lane writes no file and /sent_emails is not served at all.
+// Unset (every production and showcase host) -> no mount, byte-for-byte legacy.
+if (!dbFiles.IS_REAL_MODE && process.env.MA_DEMO_SENT_EMAILS_DIR) {
+  app.use('/sent_emails', express.static(require('./db/dealFiles').demoLaneDir('communications'), {
+    index: false,
+    redirect: false,
+    dotfiles: 'deny',
+    fallthrough: true,
+    setHeaders: (res, filePath) => {
+      // Same revalidation rule the public static handler applies to .html.
+      if (/\.html$/i.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
+    },
+  }));
+}
+
 // Long-cache versioned static assets (JS/CSS/images already carry ?v= busting);
 // always revalidate HTML so users never get a stale page pointing at old assets.
 app.use(express.static(path.join(__dirname, 'public'), {
@@ -9422,8 +9444,9 @@ app.post('/api/communications/send', (req, res) => {
     stored = dealFiles.writeDealFile(lane.dealId, 'communications', htmlFileName, Buffer.from(htmlContent, 'utf8'));
     htmlEmailPath = `/api/files/communications/${htmlFileName}`;
   } else {
-    // Demo lane: today's path, byte-for-byte unchanged.
-    const emailDir = path.join(__dirname, 'public', 'sent_emails');
+    // Demo lane: today's path (<repo>/public/sent_emails), byte-for-byte unchanged
+    // unless MA_DEMO_SENT_EMAILS_DIR points a dev/demo host (or a test) elsewhere.
+    const emailDir = dealFiles.demoLaneDir('communications');
     if (!fs.existsSync(emailDir)) {
       fs.mkdirSync(emailDir, { recursive: true });
     }
@@ -9458,7 +9481,16 @@ app.post('/api/communications/send', (req, res) => {
     db.communications = db.communications || [];
     db.communications.push(newComm);
   }
-  writeDb(db);
+  try {
+    writeDb(db);
+  } catch (e) {
+    // [security] T-14-11: the file was stored first; a record write that fails
+    // (busy 503, disk) must not leave a stored e-mail no record names - it would
+    // count against the deal's byte quota and never be reachable or removable.
+    // The central error middleware still answers the original error.
+    if (stored) dealFiles.unlinkDealFile(lane.dealId, 'communications', htmlFileName);
+    throw e;
+  }
 
   res.status(201).json({ success: true, communication: newComm });
 });

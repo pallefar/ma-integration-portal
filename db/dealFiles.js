@@ -40,6 +40,8 @@ const crypto = require('crypto');
 const dbFiles = require('./dbFiles');
 const { SLIDE_SANDBOX_CSP } = require('../lib/slideUpload');
 
+const REPO_ROOT = path.join(__dirname, '..');
+
 // ---------------------------------------------------------------------------
 // Kinds and names (PD-1 / PD-2)
 // ---------------------------------------------------------------------------
@@ -229,6 +231,162 @@ function openDealFile(dealId, kind, name) {
 }
 
 // ---------------------------------------------------------------------------
+// Unlink / byte counting (PD-4, D-14-03 quota seam)
+// ---------------------------------------------------------------------------
+
+/**
+ * Remove ONE stored file. Only a regex-valid name that is a regular file
+ * directly inside the kind directory is ever unlinked: a symlink, a directory,
+ * a name failing the regex and an absent file all return false and are left
+ * exactly as they were. Returns true when a file was removed. A failure to
+ * unlink logs ONE counts-only line (the error code) that names no file or deal
+ * and returns false — the stored record is the caller's to drop or keep.
+ */
+function unlinkDealFile(dealId, kind, name) {
+  if (!isFileName(kind, name)) return false;
+  let dir;
+  try { dir = dbFiles.dealFilesDir(dealId, kind); } catch (e) { return false; }
+  const full = path.join(dir, name);
+  if (path.dirname(full) !== dir) return false;
+  try {
+    if (!isPlainDir(path.dirname(dir)) || !isPlainDir(dir)) return false;
+    if (!fs.lstatSync(full).isFile()) return false; // symlink / directory: untouched
+    fs.unlinkSync(full);
+    return true;
+  } catch (e) {
+    const code = e && typeof e.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : 'UNKNOWN';
+    if (code === 'ENOENT') return false; // already gone: not a failure
+    console.warn(`[security] a deal file could not be removed (${code}) — it was left in place`);
+    return false;
+  }
+}
+
+/**
+ * Total bytes of the regular files in a deal's kind directory whose names are
+ * server-minted names. Dot/temp files (an in-progress or crashed publish) and
+ * strays are NOT counted, so a failed write can never consume quota. An absent
+ * directory is 0. Throws for an invalid deal id or kind (the caller bug).
+ */
+function kindBytes(dealId, kind) {
+  const dir = dbFiles.dealFilesDir(dealId, kind);
+  let names;
+  try { names = fs.readdirSync(dir); } catch (e) {
+    if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return 0;
+    throw e;
+  }
+  let total = 0;
+  for (const name of names) {
+    if (!isFileName(kind, name)) continue;
+    try {
+      const st = fs.lstatSync(path.join(dir, name));
+      if (st.isFile()) total += st.size;
+    } catch (e) { /* raced away */ }
+  }
+  return total;
+}
+
+// ---------------------------------------------------------------------------
+// End of life (D-14-05)
+// ---------------------------------------------------------------------------
+
+/** Count + size of every regular file under `root`, never following a symlink. */
+function treeTotals(root) {
+  let count = 0;
+  let bytes = 0;
+  (function walk(dir) {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { walk(p); continue; }
+      try {
+        const st = fs.lstatSync(p);
+        if (st.isFile()) { count += 1; bytes += st.size; }
+      } catch (err) { /* raced away */ }
+    }
+  }(root));
+  return { count, bytes };
+}
+
+/**
+ * Remove a deal's whole file store (`<id>.files/`) as ONE audited unit.
+ *
+ *   recordEvent({ action: 'deal-files-removed', after: { count, bytes, trigger } })
+ *
+ * is called FIRST — before the first unlink — so a deal can never lose its files
+ * without a durable trail, and a recorder that throws (a busy audit.db) leaves
+ * every file in place. The event carries totals only: never a file name.
+ * `trigger` is one of 'deal-delete' | 'audit-purge' | 'rerun-finish'.
+ *
+ * Returns { removed: true, count, bytes }, or { removed: false } — recording
+ * nothing — for `legacy`, an id failing DEAL_ID_RE, or an absent root (so a
+ * rerun or a second delete is idempotent). EBUSY/EPERM (a Windows handle held by
+ * another process) records `deal-files-remove-failed` { trigger, code } and then
+ * throws an error whose code is SQLITE_BUSY_FSLOCK, which the central error
+ * middleware answers as the fixed 503 + Retry-After (the controlStore.deleteDeal
+ * remap precedent); the retry removes what is left.
+ */
+function removeDealFiles(dealId, opts) {
+  const { recordEvent, trigger } = opts || {};
+  if (typeof dealId !== 'string' || !dbFiles.DEAL_ID_RE.test(dealId)) return { removed: false };
+  const root = dbFiles.dealFilesDir(dealId);
+  if (!isPlainDir(root)) return { removed: false };
+  if (typeof recordEvent !== 'function') {
+    throw new TypeError('db/dealFiles.js: removeDealFiles() needs a recordEvent function (deletion is always audited)');
+  }
+  const totals = treeTotals(root);
+  recordEvent({ action: 'deal-files-removed', after: { count: totals.count, bytes: totals.bytes, trigger } });
+  try {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 2, retryDelay: 25 });
+  } catch (e) {
+    if (e && (e.code === 'EBUSY' || e.code === 'EPERM')) {
+      recordEvent({ action: 'deal-files-remove-failed', after: { trigger, code: e.code } });
+      const busy = new Error(`db/dealFiles.js: removeDealFiles() could not remove the deal file store — held open by another process (${e.code})`);
+      busy.code = 'SQLITE_BUSY_FSLOCK';
+      busy.cause = e;
+      throw busy;
+    }
+    throw e;
+  }
+  return { removed: true, count: totals.count, bytes: totals.bytes };
+}
+
+// ---------------------------------------------------------------------------
+// Demo lane directories (PD-7)
+// ---------------------------------------------------------------------------
+
+const demoDirs = new Map();
+
+/**
+ * Where the DEMO store keeps a kind's files: communications =
+ * MA_DEMO_SENT_EMAILS_DIR || <repo>/public/sent_emails; media =
+ * MA_DEMO_MEDIA_DIR || <repo>/public/uploads; slides = the Phase 13 slides
+ * directory. Resolved once per process. Throws in real-deal mode: the demo lane
+ * never writes files there. The overrides exist for dev/demo hosts and tests
+ * (so a suite never writes the repo's public/ tree); unset = byte-for-byte the
+ * legacy location.
+ */
+function demoLaneDir(kind) {
+  if (dbFiles.IS_REAL_MODE) {
+    throw new Error('db/dealFiles.js: demoLaneDir() is unavailable in real-deal mode — the demo lane never writes files there');
+  }
+  if (demoDirs.has(kind)) return demoDirs.get(kind);
+  let dir;
+  if (kind === 'communications') {
+    dir = process.env.MA_DEMO_SENT_EMAILS_DIR || path.join(REPO_ROOT, 'public', 'sent_emails');
+  } else if (kind === 'media') {
+    dir = process.env.MA_DEMO_MEDIA_DIR || path.join(REPO_ROOT, 'public', 'uploads');
+  } else if (kind === 'slides') {
+    dir = require('../lib/slideUpload').slidesDir();
+  } else {
+    throw new Error(`db/dealFiles.js: demoLaneDir() has no directory for kind ${JSON.stringify(kind)}`);
+  }
+  const resolved = path.resolve(dir);
+  demoDirs.set(kind, resolved);
+  return resolved;
+}
+
+// ---------------------------------------------------------------------------
 // Response headers (D-14-02)
 // ---------------------------------------------------------------------------
 
@@ -271,5 +429,9 @@ module.exports = {
   COMM_RESPONSE_CSP,
   writeDealFile,
   openDealFile,
+  unlinkDealFile,
+  kindBytes,
+  removeDealFiles,
+  demoLaneDir,
   responseHeadersFor,
 };
