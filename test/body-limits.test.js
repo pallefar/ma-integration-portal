@@ -134,3 +134,200 @@ test('tracer: a 1.9 MiB body to the same routes is parsed (not 413)', async () =
   assert.notStrictEqual(i18n.status, 413, `i18n answered ${i18n.status}`);
   assert.ok(i18n.status < 500, `i18n answered ${i18n.status}`);
 });
+
+// ============================================================ Task 2
+//
+// Exactly three large-body routes, parsed at 16 MiB ONLY after authentication and
+// authorization. The large parser is spied on (app.largeBodyParser is looked up by
+// the gate at call time), so "the server never read a large body for this caller"
+// is a call count, not an inference from a status.
+
+const { listApiRoutes } = require('./helpers/route-inventory');
+const LARGE_ROUTES = ['/api/media', '/api/slides/upload', '/api/rag/upload'];
+
+function stripComments(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .map((l) => (/^\s*\/\//.test(l) ? '' : l))
+    .join('\n');
+}
+
+/** Wrap app.largeBodyParser; returns { calls(), restore() }. */
+function spyOnLargeParser() {
+  const real = app.largeBodyParser;
+  assert.strictEqual(typeof real, 'function', 'app.largeBodyParser must be exposed');
+  let calls = 0;
+  app.largeBodyParser = function spy(req, res, cb) { calls += 1; return real.call(this, req, res, cb); };
+  return { calls: () => calls, restore: () => { app.largeBodyParser = real; } };
+}
+
+/**
+ * Declare `declared` bytes but send only the first 64 KB, then wait for the
+ * server's answer. A server that tried to read the body first would sit there
+ * until the 15 s timer fires.
+ */
+function earlyAnswer({ urlPath, cookie, type = 'application/json', declared = 15 * MIB }) {
+  return new Promise((resolve, reject) => {
+    const headers = { 'content-type': type, 'content-length': String(declared) };
+    if (cookie) headers.cookie = cookie;
+    let written = 0;
+    const timer = setTimeout(() => {
+      req.destroy();
+      reject(new Error(`no answer after ${written} of ${declared} bytes - the body is being read before authorization`));
+    }, 15000);
+    const req = http.request({ host: '127.0.0.1', port, path: urlPath, method: 'POST', headers }, (res) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => {
+        clearTimeout(timer);
+        req.destroy();
+        let json = null;
+        try { json = JSON.parse(text); } catch (e) { /* not json */ }
+        resolve({ status: res.statusCode, json, written });
+      });
+    });
+    req.on('error', (e) => { if (e.code !== 'ECONNRESET' && e.code !== 'EPIPE') { clearTimeout(timer); reject(e); } });
+    const chunk = Buffer.alloc(FIRST_CHUNK, 0x20);
+    req.write(chunk);
+    written += chunk.length;
+  });
+}
+
+test('allowlist: app.LARGE_BODY_ROUTES is exactly the three upload routes and each is a registered POST route', () => {
+  assert.deepStrictEqual(Array.from(app.LARGE_BODY_ROUTES), LARGE_ROUTES);
+  const posts = new Set(listApiRoutes(app).filter((r) => r.method === 'POST').map((r) => r.path));
+  for (const p of LARGE_ROUTES) assert.ok(posts.has(p), `${p} must be a registered POST route`);
+});
+
+test('static: exactly three express.json( call sites (2mb default, 16mb large parser, 4kb csp-report) and no urlencoded parser', () => {
+  const src = stripComments(fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'));
+  assert.strictEqual((src.match(/express\.json\(/g) || []).length, 3, 'three express.json( call sites');
+  const limits = (src.match(/express\.json\(\s*\{[^}]*?limit:\s*'([^']+)'/g) || []).map((c) => /limit:\s*'([^']+)'/.exec(c)[1]);
+  assert.deepStrictEqual(limits.sort(), ['16mb', '2mb', '4kb']);
+  assert.ok(!/express\.urlencoded\(/.test(src), 'express.urlencoded is removed');
+  assert.ok(!app._router.stack.some((l) => l && l.name === 'urlencodedParser'), 'no urlencodedParser layer remains');
+  assert.strictEqual(app._router.stack.filter((l) => l && l.name === 'jsonParser').length, 1, 'one app-wide JSON parser layer');
+});
+
+test('refused callers: an anonymous / employee / hrbp 15 MiB upload is answered 401/403 after <= 64 KB, the large parser never runs', async () => {
+  const spy = spyOnLargeParser();
+  try {
+    const rows = [
+      ['anonymous', null, 401, LARGE_ROUTES],
+      ['employee', COOKIES.employee, 403, LARGE_ROUTES],
+      ['hrbp', COOKIES.hrbp, 403, ['/api/media', '/api/slides/upload']],
+    ];
+    for (const [label, cookie, expected, routes] of rows) {
+      for (const urlPath of routes) {
+        const r = await earlyAnswer({ urlPath, cookie });
+        assert.strictEqual(r.status, expected, `${label} ${urlPath}`);
+        assert.ok(r.written <= FIRST_CHUNK, `${label} ${urlPath}: answered after ${r.written} bytes`);
+      }
+    }
+    assert.strictEqual(spy.calls(), 0, 'the 16 MiB parser was never invoked for a refused caller');
+  } finally {
+    spy.restore();
+  }
+});
+
+test('spelling variants of an upload route are large-body for the predicate (parsed after auth, not cut at 2 MiB)', async () => {
+  const body = jsonBodyOfSize(3 * MIB, { fileName: 'a.png', fileData: 'AA' });
+  for (const variant of ['/api//media', '/api/media/', '/api/%6dedia']) {
+    const spy = spyOnLargeParser();
+    try {
+      const anon = await earlyAnswer({ urlPath: variant, cookie: null, declared: 3 * MIB });
+      assert.ok([401, 404].includes(anon.status), `${variant} anonymous answered ${anon.status}`);
+      assert.strictEqual(spy.calls(), 0, `${variant}: refused caller never reaches the large parser`);
+      const r = await request('POST', variant, { cookie: COOKIES.admin, body });
+      assert.notDeepStrictEqual(r.json, TOO_LARGE_BODY, `${variant}: a 3 MiB admin body is not cut at the 2 MiB default (${r.status})`);
+      assert.strictEqual(spy.calls(), 1, `${variant}: the admin body was parsed by the large parser`);
+    } finally {
+      spy.restore();
+    }
+  }
+});
+
+test('admin: a 16 MiB + 1 byte body to POST /api/media is the fixed 413 from the large parser', async () => {
+  const spy = spyOnLargeParser();
+  try {
+    const { result: r, lines } = await withConsoleErrorSpy(
+      () => request('POST', '/api/media', { cookie: COOKIES.admin, body: jsonBodyOfSize(16 * MIB + 1) })
+    );
+    assert.strictEqual(r.status, 413);
+    assert.deepStrictEqual(r.json, TOO_LARGE_BODY);
+    assert.strictEqual(r.headers['cache-control'], 'no-store');
+    assert.strictEqual(spy.calls(), 1);
+    assert.deepStrictEqual(lines.filter((l) => /Unhandled route error/.test(l)), []);
+  } finally {
+    spy.restore();
+  }
+});
+
+test('admin: a ~15 MiB POST /api/slides/upload (valid base64, 11 MiB decoded) is parsed, then refused slide-too-large', async () => {
+  const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(11 * MIB, 0x41)]);
+  const body = Buffer.from(JSON.stringify({ filename: 'big.png', type: 'image/png', encoding: 'base64', content: png.toString('base64') }));
+  assert.ok(body.length > 14 * MIB && body.length < 16 * MIB, `body is ${body.length} bytes`);
+  const spy = spyOnLargeParser();
+  try {
+    const r = await request('POST', '/api/slides/upload', { cookie: COOKIES.admin, body });
+    assert.strictEqual(r.status, 413);
+    assert.strictEqual(r.json && r.json.code, 'slide-too-large');
+    assert.strictEqual(spy.calls(), 1);
+  } finally {
+    spy.restore();
+  }
+});
+
+test('demo-open: an anonymous 3 MiB POST /api/slides/upload is parsed by the large parser and answered by the checker', async () => {
+  const body = Buffer.from(JSON.stringify({ filename: 'x.exe', type: 'application/octet-stream', encoding: 'base64', content: 'A'.repeat(3 * MIB) }));
+  const spy = spyOnLargeParser();
+  process.env.DEMO_OPEN = '1';
+  try {
+    const r = await request('POST', '/api/slides/upload', { body });
+    assert.notDeepStrictEqual(r.json, TOO_LARGE_BODY, `open mode must not cut the upload at 2 MiB (${r.status})`);
+    assert.strictEqual(spy.calls(), 1, 'open mode parses an allowlisted route right before validation');
+    assert.strictEqual(r.json && r.json.code, 'slide-type-refused');
+  } finally {
+    delete process.env.DEMO_OPEN;
+    spy.restore();
+  }
+});
+
+test('encoding: an unsupported charset or content encoding is 415, malformed JSON stays 400 - on the default parser and on the gate', async () => {
+  const bad = Buffer.from('{"a":1}');
+  const unsupported = { error: 'Unsupported request body encoding.', code: 'body-encoding-unsupported' };
+  const malformed = { error: 'Malformed JSON in request body.' };
+  // default parser (public path)
+  let r = await request('POST', '/api/auth/login', { type: 'application/json; charset=koi8-r', body: bad });
+  assert.strictEqual(r.status, 415);
+  assert.deepStrictEqual(r.json, unsupported);
+  r = await request('POST', '/api/auth/login', { body: bad, headers: { 'content-encoding': 'br' } });
+  assert.strictEqual(r.status, 415);
+  assert.deepStrictEqual(r.json, unsupported);
+  r = await request('POST', '/api/auth/login', { body: Buffer.from('{"username": ') });
+  assert.strictEqual(r.status, 400);
+  assert.deepStrictEqual(r.json, malformed);
+  // the gate's large-parser callback shares the one mapping (the spy proves the
+  // errors were raised by the GATE's parser, not by the app-wide default one)
+  const spy = spyOnLargeParser();
+  try {
+    r = await request('POST', '/api/media', { cookie: COOKIES.admin, type: 'application/json; charset=koi8-r', body: bad });
+    assert.strictEqual(r.status, 415);
+    assert.deepStrictEqual(r.json, unsupported);
+    r = await request('POST', '/api/media', { cookie: COOKIES.admin, body: Buffer.from('{"fileName": ') });
+    assert.strictEqual(r.status, 400);
+    assert.deepStrictEqual(r.json, malformed);
+    assert.strictEqual(r.headers['cache-control'], 'no-store');
+    assert.strictEqual(spy.calls(), 2, 'both refusals came from the gate\'s large parser');
+  } finally {
+    spy.restore();
+  }
+});
+
+test('urlencoded: a form-encoded POST is no longer parsed (req.body stays empty) - answered as an empty body, never a 5xx', async () => {
+  const r = await request('POST', '/api/auth/login', { type: 'application/x-www-form-urlencoded', body: Buffer.from('username=a&password=b') });
+  assert.ok(r.status >= 400 && r.status < 500, `form post answered ${r.status}`);
+  assert.notStrictEqual(r.status, 200);
+});
