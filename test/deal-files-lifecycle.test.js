@@ -548,6 +548,27 @@ test('purge: a deal that never had files, and the legacy partition, record no de
   assert.strictEqual(fs.existsSync(legacyFile), false);
 });
 
+test('purge: a deal with files but no audit partition and no recorded purge is only REFUSED - its files are never touched by a refusal', async () => {
+  const id = makeDeal(newDealId('np'));
+  const put = putThreeFiles(id);
+  assert.strictEqual(fs.existsSync(dbFiles.auditPartitionPath(id)), false);
+  assert.strictEqual(events(id, ['audit-partition-purged']).length, 0);
+
+  const res = await retentionElapsed(() => purge(id));
+  assert.strictEqual(res.status, 409, res.text);
+  assert.strictEqual(res.json.reason, 'no-partition');
+  assert.strictEqual(events(id, ['audit-partition-purge-refused']).length, 1);
+  assert.deepStrictEqual(events(id, FILE_ACTIONS), [], 'a refusal records no deal-files event');
+  assert.strictEqual(dealFiles.kindBytes(id, 'communications') + dealFiles.kindBytes(id, 'media') + dealFiles.kindBytes(id, 'slides'), put.bytes,
+    'every file is still on disk');
+
+  const viaCli = cli(['purge', id, '--confirm', id]);
+  assert.strictEqual(viaCli.status, 1, viaCli.stdout + viaCli.stderr);
+  assert.match(viaCli.stderr, /REFUSED no-partition/);
+  assert.ok(fs.existsSync(filesRoot(id)), 'the CLI refusal leaves the files too');
+  assert.deepStrictEqual(events(id, FILE_ACTIONS), []);
+});
+
 test('purge: structural - the removal lives inside purgePartition and is not reachable from a timer; route and CLI add no second remover', () => {
   const root = path.join(__dirname, '..');
   const strip = (src) => src.replace(/^\s*\/\/.*$/gm, '');
