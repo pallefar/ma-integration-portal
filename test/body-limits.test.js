@@ -331,3 +331,60 @@ test('urlencoded: a form-encoded POST is no longer parsed (req.body stays empty)
   assert.ok(r.status >= 400 && r.status < 500, `form post answered ${r.status}`);
   assert.notStrictEqual(r.status, 200);
 });
+
+// ============================================================ Task 3
+//
+// The 2 MiB default is tied to a measured, re-runnable number. The largest
+// legitimate non-upload body is the Translations "Save all": public/js/admin.js
+// loadTranslationsAdmin() builds `{ strings: { <lang>: { <key>: value } } }` for
+// the sorted union of keys across every language (an empty input sends ''). That
+// body is recomputed here from the demo i18n store of a temp COPY of the committed
+// data/demo.db, exactly as the browser does, and posted back.
+
+test('Save-all: the Translations body recomputed from a demo.db copy is under a quarter of the default and is accepted (200)', async (t) => {
+  const got = await request('GET', '/api/i18n', { cookie: COOKIES.admin, type: null });
+  assert.strictEqual(got.status, 200);
+  const d = got.json;
+  // --- admin.js loadTranslationsAdmin() / #i18n-save, line for line ---------
+  const langs = (d.languages || []).map((l) => l.code);
+  const strings = d.strings || {};
+  const keys = Array.from(new Set(langs.flatMap((l) => Object.keys(strings[l] || {})))).sort();
+  const payloadStrings = {};
+  langs.forEach((l) => { payloadStrings[l] = {}; });
+  keys.forEach((k) => {
+    langs.forEach((l) => {
+      const v = (strings[l] || {})[k];
+      payloadStrings[l][k] = String(v == null ? '' : v);
+    });
+  });
+  const body = Buffer.from(JSON.stringify({ strings: payloadStrings }));
+  // ---------------------------------------------------------------------------
+  t.diagnostic(`Save-all body: ${body.length} bytes (${keys.length} keys x ${langs.length} languages); 4x = ${4 * body.length} <= ${2 * MIB}`);
+  assert.ok(keys.length > 0 && langs.length > 0, 'the demo store carries translations');
+  assert.ok(4 * body.length <= 2 * MIB, `Save-all is ${body.length} bytes; 4x headroom needs <= ${(2 * MIB) / 4}`);
+  const saved = await request('POST', '/api/i18n', { cookie: COOKIES.admin, body });
+  assert.strictEqual(saved.status, 200, saved.text.slice(0, 200));
+  assert.strictEqual(saved.json && saved.json.success, true);
+});
+
+test('org import: a 500-row paste with long names and CJK titles is under the default and not refused 413', async (t) => {
+  const { createDealFixture } = require('./helpers/deal-fixture');
+  const fx = createDealFixture({
+    controlConn, runtimeConn, dealId: 'deal_bodylimits',
+    members: [{ username: 'limits-il', role: 'hrbp', ddAreas: ['hr'] }],
+  });
+  const cjk = (n, seed) => Array.from({ length: n }, (_, i) => String.fromCodePoint(0x4e00 + ((seed * 31 + i * 7) % 2000))).join('');
+  const rows = Array.from({ length: 500 }, (_, i) => ({
+    title: `${cjk(40, i)} ${i}`,
+    level: `L${i % 12}`,
+    reportsTo: i === 0 ? '' : `${cjk(40, Math.floor((i - 1) / 2))} ${Math.floor((i - 1) / 2)}`,
+    name: `${cjk(30, i + 1000)} ${'Longname'.repeat(10)}`,
+    email: `person.${i}.${'x'.repeat(40)}@example.invalid`,
+  }));
+  const body = Buffer.from(JSON.stringify({ state: 'current', rows }));
+  t.diagnostic(`org import body: ${body.length} bytes for ${rows.length} rows`);
+  assert.ok(body.length < 2 * MIB, `a realistic 500-row paste is ${body.length} bytes`);
+  const r = await request('POST', '/api/org/positions/import', { cookie: fx.cookie('limits-il'), body });
+  assert.notStrictEqual(r.status, 413, 'a legitimate 500-row import is never refused as too large');
+  assert.strictEqual(r.status, 201, r.text.slice(0, 300));
+});

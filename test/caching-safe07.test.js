@@ -91,6 +91,8 @@ function installProvocationRoutes() {
   // limiter may sit in between.
   const jsonIdx = stack.findIndex((l) => l && l.name === 'jsonParser');
   assert.ok(jsonIdx > 0, 'express.json must be present in the live router');
+  // D-14-07 (14-06): express.urlencoded is gone - no form post exists, so no layer may parse one.
+  assert.ok(!stack.some((l) => l && l.name === 'urlencodedParser'), 'no urlencodedParser layer remains in the live router');
   const isNoStore = (l) => {
     const s = l && l.handle ? l.handle.toString() : '';
     return /res\.setHeader\('Cache-Control', 'no-store'\)/.test(s) && /startsWith\('\/api\/'\)/.test(s);
@@ -108,22 +110,23 @@ function installProvocationRoutes() {
   stack.splice(idx + 1, 0, ...added);
 }
 
-// A body just over express.json's 50 MiB limit. body-parser decides from the
+// A body just over express.json's 2 MiB default limit (D-14-07 / SAFE-05; this was
+// a 51 MiB body against the 50 MiB limit). body-parser decides from the
 // Content-Length header but first reads the request off the socket, so the whole
 // body is really sent (an early-abort shortcut would hang the request).
 async function oversizedRequest(base, token) {
   const res = await fetch(`${base}/api/raid`, {
     method: 'POST',
     headers: Object.assign({ 'Content-Type': 'application/json' }, cookie(token)),
-    body: Buffer.alloc(51 * 1024 * 1024 + 1024, 0x20),
+    body: Buffer.alloc(2 * 1024 * 1024 + 1024, 0x20),
   });
-  await res.arrayBuffer();
-  return { status: res.status, cacheControl: res.headers.get('cache-control') };
+  const json = await res.json().catch(() => null);
+  return { status: res.status, cacheControl: res.headers.get('cache-control'), json };
 }
 
 // ============================================================ server rows
 
-test('SAFE-07 (a): every /api status — 200/400/401/403/404/409/413(500)/500/503 — carries Cache-Control: no-store', async () => {
+test('SAFE-07 (a): every /api status — 200/400/401/403/404/409/413/500/503 — carries Cache-Control: no-store', async () => {
   installProvocationRoutes();
   const server = await listenLocal(app);
   const matrix = [];
@@ -155,8 +158,9 @@ test('SAFE-07 (a): every /api status — 200/400/401/403/404/409/413(500)/500/50
     await record(409, 'POST /api/raid (stale version)', await postJSON(base, '/api/raid', admin, { id: entry.id, title: 'Stale', version: 0 }));
 
     const over = await oversizedRequest(base, admin);
-    matrix.push({ status: over.status, route: 'POST /api/raid (body over the 50 MiB limit)', cacheControl: over.cacheControl });
-    assert.ok(over.status === 413 || over.status === 500, `an oversized body must be refused (got ${over.status})`);
+    matrix.push({ status: over.status, route: 'POST /api/raid (body over the 2 MiB default limit)', cacheControl: over.cacheControl });
+    assert.strictEqual(over.status, 413, `an oversized body must be refused 413 (got ${over.status})`);
+    assert.deepStrictEqual(over.json, { error: 'This request is too large.', code: 'body-too-large' });
 
     console.error = () => { /* the final handler logs the synthetic error */ };
     await record(500, 'GET /api/__safe07__/boom (thrown error)', await fetch(`${base}/api/__safe07__/boom`));
@@ -169,7 +173,7 @@ test('SAFE-07 (a): every /api status — 200/400/401/403/404/409/413(500)/500/50
   }
 
   const seen = new Set(matrix.map((m) => m.status));
-  for (const status of [200, 400, 401, 403, 404, 409, 500, 503]) {
+  for (const status of [200, 400, 401, 403, 404, 409, 413, 500, 503]) {
     assert.ok(seen.has(status), `status ${status} must be exercised`);
   }
   for (const m of matrix) {
@@ -502,7 +506,8 @@ test('static: the no-store middleware sits before the body parsers in server.js'
   const mw = src.indexOf("res.setHeader('Cache-Control', 'no-store');\n  }\n  next();");
   // WR-A01 (13-REVIEW): the app-wide parser now carries a `type` function that
   // skips /api/csp-report; the CSP-report limiter sits between no-store and it.
-  const json = src.indexOf("app.use(express.json({\n  limit: '50mb',");
+  // D-14-07 (14-06): the default limit is 2 MiB and the urlencoded parser is gone.
+  const json = src.indexOf("app.use(express.json({\n  limit: '2mb',");
   assert.ok(mw !== -1 && json !== -1 && mw < json, 'the no-store middleware must be registered before express.json');
   const limiter = src.indexOf('if (!cspReportLimiter.take(req.ip))');
   assert.ok(limiter !== -1 && mw < limiter && limiter < json, 'the CSP-report limiter runs after no-store and before the body parsers');
