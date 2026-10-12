@@ -1374,7 +1374,15 @@
   };
   // WR-C07: the deal this session is bound to (null on the demo store / demo-open).
   window.__portalDealId = null;
+  // What the single probe reported about auth itself: false = auth is OFF
+  // (zero-install demo-open: nothing can be refused), true = auth is ON, null =
+  // unknown (probe pending / failed). A page that must tell "open demo" from
+  // "signed-in non-admin" or "probe failed" reads this once maAccessReady settles
+  // (e.g. admin.js loadEgressPanel). It is set only from a boolean answer, so a
+  // failed or malformed probe never reads as "auth off".
+  window.__portalAuthEnabled = null;
   window.maAccessReady = fetch('/api/auth/me').then(r => r.json()).then(me => {
+    if (me && typeof me.authEnabled === 'boolean') window.__portalAuthEnabled = me.authEnabled;
     if (!me || !me.authEnabled) { forgetVerifiedRole(); return; }
     if (!me.user) { forgetVerifiedRole(); window.location.href = '/login.html'; return; }
     window.__portalUser = me.user;
