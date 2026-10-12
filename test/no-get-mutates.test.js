@@ -18,11 +18,10 @@
 //     writers (db/auditHook.js recordSecurityEvent, Phases 4/6/7: org
 //     positions/decisions/flight-risk, DD findings/request items, reports
 //     export/pack) record WHO read MNPI; the append-only trail is not state.
-//   * GET /api/admin/download-zip: builds a temp archive directly under
-//     os.tmpdir() and deletes it after sending. The `zip` binary is replaced
-//     by a one-file stub so the run stays fast and hermetic (the real binary
-//     would archive the whole checkout); the handler's own temp-dir lifecycle
-//     is what is under test and the leftover-file check below proves cleanup.
+//   That is the ONLY allowance: every filesystem write during a GET is a
+//   violation. (Phase 14 / D-14-08, plan 14-07: the former second allowance,
+//   the GET /api/admin/download-zip temp archive, was removed together with the
+//   route, so the filesystem classifier is now strictly stricter.)
 //
 // Isolated MA_* temp trio — the committed data/*.db is never opened. Never
 // calls POST /api/settings/new-ma (it deletes tracked public/sent_emails).
@@ -140,21 +139,6 @@ global.fetch = function guardedFetch(input, init) {
   return realFetch(input, init);
 };
 
-// The download-zip handler shells out to `zip -r <path> . -x ...` in the repo
-// root; replace the binary with a one-file stub (see header). The handler
-// requires child_process lazily, so patching the module object takes effect.
-const zipStubPaths = [];
-const realExecSync = childProcess.execSync;
-childProcess.execSync = function stubbedExecSync(cmd, ...rest) {
-  const m = /^zip -r "([^"]+)"/.exec(String(cmd));
-  if (m) {
-    zipStubPaths.push(m[1]);
-    fs.writeFileSync(m[1], 'PK stub archive for the no-get-mutates test');
-    return Buffer.alloc(0);
-  }
-  return realExecSync.call(this, cmd, ...rest);
-};
-
 // ---------------------------------------------------------------------------
 // App under test
 // ---------------------------------------------------------------------------
@@ -175,18 +159,14 @@ test.after(() => {
 // ---------------------------------------------------------------------------
 // Classification — ONE function, exercised by the negative controls too.
 // ---------------------------------------------------------------------------
-const ZIP_NAME = /^ma-app-\d+\.zip$/;
-
 function sqlWriteViolation(w) {
   const isAudit = path.resolve(String(w.file)) === path.resolve(AUDIT_DB_PATH);
   if (isAudit && /^\s*INSERT\b/i.test(w.sql)) return null; // append-only audit trail
   return `SQL write to ${w.file} during GET ${w.url} [${w.lane}]: ${w.sql}`;
 }
 
+// No allowance: a GET never writes the filesystem (D-14-08 a removed the only one).
 function fsWriteViolation(w) {
-  const target = path.resolve(w.target);
-  const tmpArchive = path.dirname(target) === path.resolve(os.tmpdir()) && ZIP_NAME.test(path.basename(target));
-  if (w.url.startsWith('/api/admin/download-zip') && tmpArchive) return null; // temp export, deleted after sending
   return `filesystem write (${w.op}) to ${w.target} during GET ${w.url} [${w.lane}]`;
 }
 
@@ -349,9 +329,6 @@ test('no GET mutates: every registered GET route, real-deal admin AND demo-store
     // the allowlists are live, not vacuous
     const auditWrites = state.sqlWrites.filter((w) => path.resolve(String(w.file)) === path.resolve(AUDIT_DB_PATH));
     assert.ok(auditWrites.length > 0, 'the by-design read-audit writers were observed (instrumentation sees audit.db)');
-    assert.ok(state.fsWrites.some((w) => w.url.startsWith('/api/admin/download-zip')), 'the download-zip temp archive was observed');
-    assert.ok(zipStubPaths.length >= 2, 'download-zip ran in both lanes');
-    for (const p of zipStubPaths) assert.strictEqual(fs.existsSync(p), false, `temp archive ${p} was deleted after sending`);
 
     for (const [name, run] of [['real-deal admin', dealRun], ['demo-store admin', demoRun]]) {
       const hist = {};
@@ -433,7 +410,7 @@ test('negative control (statement level): a write to the deal DB while a GET is 
   assert.ok(sqlWriteViolation({ lane: 'l', url: '/u', file: AUDIT_DB_PATH, sql: 'DELETE FROM audit_events' }));
 });
 
-test('negative control (filesystem): a file write while a GET is "in flight" is detected; only the download-zip temp archive is allowed', () => {
+test('negative control (filesystem): EVERY file write while a GET is "in flight" is detected (no allowance, the former download-zip temp archive included)', () => {
   state.sqlWrites.length = 0;
   state.fsWrites.length = 0;
   state.current = { lane: 'synthetic', url: '/api/zz-synthetic-fs-writer' };
@@ -447,10 +424,12 @@ test('negative control (filesystem): a file write while a GET is "in flight" is 
   assert.match(found[0], /synthetic-get-write\.txt/);
   state.fsWrites.length = 0;
 
-  // the same temp-archive path is allowed ONLY for the download-zip route
+  // the path shape the removed download-zip route used to be allowed to write is
+  // now a violation on every URL, the old one included (stricter than before)
   const archive = path.join(os.tmpdir(), 'ma-app-1700000000000.zip');
-  assert.strictEqual(fsWriteViolation({ lane: 'l', url: '/api/admin/download-zip', op: 'writeFileSync', target: archive }), null);
-  assert.ok(fsWriteViolation({ lane: 'l', url: '/api/settings', op: 'writeFileSync', target: archive }));
+  for (const url of ['/api/admin/download-zip', '/api/settings', '/api/zz-synthetic-fs-writer']) {
+    assert.ok(fsWriteViolation({ lane: 'l', url, op: 'writeFileSync', target: archive }), `a write to ${archive} during GET ${url} is a violation`);
+  }
   assert.ok(fsWriteViolation({ lane: 'l', url: '/api/admin/download-zip', op: 'writeFileSync', target: path.join(TMP, 'ma-app-1.zip') }));
 });
 

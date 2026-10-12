@@ -225,7 +225,9 @@ function adminGetRoutes() {
 test('CR-01 live: every GET /api/admin* route x every variant — non-admin 403/404, anonymous 401/404, never a 200', async () => {
   const cookies = seedAccountsAndSessions();
   const routes = adminGetRoutes();
-  assert.ok(routes.includes('/api/admin/users') && routes.includes('/api/admin/download-zip'), 'route enumeration found the admin GETs');
+  // D-14-08 (a): download-zip was removed; `/api/admin/audit` is the stable
+  // always-registered admin GET that proves the enumeration found the family.
+  assert.ok(routes.includes('/api/admin/users') && routes.includes('/api/admin/audit'), 'route enumeration found the admin GETs');
   const server = await listenLocal(app);
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
