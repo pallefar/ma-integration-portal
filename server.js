@@ -1294,7 +1294,12 @@ app.use('/api', (req, res, next) => {
     // checks have all passed — so an anonymous or under-privileged caller is refused
     // before any large buffer is read and can never make the server hold more than
     // the 2 MiB default. Parse errors are mapped by bodyParserFailure().
-    parseLargeBody(req, res, next, () => validators.validationMiddleware(req, res, next));
+    // (The plain call below stays the last statement of the gate: test/denial-audit
+    // locates the gate body by that exact line.)
+    if (isLargeBodyRoute(req.gatePathForms, req.method)) {
+      return parseLargeBody(req, res, next, () => validators.validationMiddleware(req, res, next));
+    }
+    validators.validationMiddleware(req, res, next);
   }, onResolverDenied);
 });
 
